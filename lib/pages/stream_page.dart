@@ -19,7 +19,15 @@ class _StreamPageState extends State<StreamPage> {
   @override
   void initState() {
     super.initState();
-    _initializeCamera();
+    // Don't access context here - wait for didChangeDependencies
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_isInitialized && !_cameraError) {
+      _initializeCamera();
+    }
   }
 
   Future<void> _initializeCamera() async {
@@ -42,8 +50,8 @@ class _StreamPageState extends State<StreamPage> {
   void dispose() {
     final streamService = Provider.of<StreamService>(context, listen: false);
     final logService = Provider.of<LogService>(context, listen: false);
-    final l10n = AppLocalizations.of(context);
-    streamService.stopStreaming(logService, l10n);
+    // Don't access context in dispose - use a default message or null
+    streamService.stopStreaming(logService, null);
     super.dispose();
   }
 

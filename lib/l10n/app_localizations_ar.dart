@@ -141,4 +141,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get clear => 'مسح';
+
+  @override
+  String get backendNotReady =>
+      'قد لا يكون الخادم الخلفي جاهزًا. بدء التشغيل على أي حال...';
+
+  @override
+  String get connectionLost => 'فُقد الاتصال. تحقق من خادم الخلفية.';
+
+  @override
+  String get cameraCaptureFailed => 'فشل التقاط الإطار';
 }

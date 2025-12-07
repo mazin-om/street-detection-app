@@ -42,5 +42,8 @@
   "backendStatus": "أعاد الخادم الخلفي الحالة: {status}",
   "clearLogsConfirm": "هل أنت متأكد أنك تريد مسح جميع السجلات؟",
   "cancel": "إلغاء",
-  "clear": "مسح"
+  "clear": "مسح",
+  "backendNotReady": "قد لا يكون الخادم الخلفي جاهزًا. بدء التشغيل على أي حال...",
+  "connectionLost": "فُقد الاتصال. تحقق من خادم الخلفية.",
+  "cameraCaptureFailed": "فشل التقاط الإطار"
 }

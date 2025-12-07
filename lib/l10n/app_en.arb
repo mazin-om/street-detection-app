@@ -181,5 +181,17 @@
   "clear": "Clear",
   "@clear": {
     "description": "Clear button"
+  },
+  "backendNotReady": "Backend server may not be ready. Starting anyway...",
+  "@backendNotReady": {
+    "description": "Warning when backend health check fails"
+  },
+  "connectionLost": "Connection lost. Check backend server.",
+  "@connectionLost": {
+    "description": "Warning when connection is lost"
+  },
+  "cameraCaptureFailed": "Failed to capture frame",
+  "@cameraCaptureFailed": {
+    "description": "Error when camera frame capture fails"
   }
 }

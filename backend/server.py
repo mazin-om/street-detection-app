@@ -94,6 +94,7 @@ if __name__ == '__main__':
     print("=" * 50)
     
     # Run on all interfaces (0.0.0.0) to accept connections from iOS simulator/device
-    app.run(host='0.0.0.0', port=8000, debug=True)
+    # threaded=True allows handling multiple requests concurrently
+    app.run(host='0.0.0.0', port=8000, debug=True, threaded=True)
 
 

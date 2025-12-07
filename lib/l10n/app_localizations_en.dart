@@ -141,4 +141,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clear => 'Clear';
+
+  @override
+  String get backendNotReady =>
+      'Backend server may not be ready. Starting anyway...';
+
+  @override
+  String get connectionLost => 'Connection lost. Check backend server.';
+
+  @override
+  String get cameraCaptureFailed => 'Failed to capture frame';
 }

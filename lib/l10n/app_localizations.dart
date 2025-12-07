@@ -355,6 +355,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Clear'**
   String get clear;
+
+  /// Warning when backend health check fails
+  ///
+  /// In en, this message translates to:
+  /// **'Backend server may not be ready. Starting anyway...'**
+  String get backendNotReady;
+
+  /// Warning when connection is lost
+  ///
+  /// In en, this message translates to:
+  /// **'Connection lost. Check backend server.'**
+  String get connectionLost;
+
+  /// Error when camera frame capture fails
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to capture frame'**
+  String get cameraCaptureFailed;
 }
 
 class _AppLocalizationsDelegate

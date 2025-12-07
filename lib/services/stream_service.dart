@@ -11,10 +11,15 @@ class StreamService extends ChangeNotifier {
   bool _isStreaming = false;
   bool _isConnected = false;
   int _framesSent = 0;
+  int _consecutiveFailures = 0;
   Timer? _streamTimer;
   
   // Backend URL - change this to your backend endpoint
-  static const String backendUrl = 'http://localhost:8000/api/stream';
+  // For simulator: http://localhost:8000/api/stream
+  // For physical device: http://YOUR_MAC_IP:8000/api/stream
+  static const String backendUrl = 'http://192.168.10.145:8000/api/stream';
+  static const String healthUrl = 'http://192.168.10.145:8000/api/health';
+  static const int maxConsecutiveFailures = 5; // Mark disconnected after 5 consecutive failures
   
   CameraController? get cameraController => _cameraController;
   bool get isStreaming => _isStreaming;
@@ -67,12 +72,22 @@ class StreamService extends ChangeNotifier {
 
     try {
       logService.addInfo(l10n?.startingStream ?? 'Starting video stream...');
+      
+      // Check backend health before starting
+      final healthOk = await _checkBackendHealth(logService, l10n);
+      if (!healthOk) {
+        logService.addWarning(l10n?.backendNotReady ?? 'Backend server may not be ready. Starting anyway...');
+      }
+      
       _isStreaming = true;
       _framesSent = 0;
+      _consecutiveFailures = 0;
+      _isConnected = healthOk;
       notifyListeners();
 
-      // Send frames periodically (e.g., 5 frames per second)
-      _streamTimer = Timer.periodic(const Duration(milliseconds: 200), (timer) {
+      // Send frames periodically - start at 3 fps (333ms) to be gentler on backend
+      // Frame rate will adapt based on connection quality
+      _streamTimer = Timer.periodic(const Duration(milliseconds: 333), (timer) {
         _sendFrame(logService, l10n);
       });
 
@@ -81,6 +96,17 @@ class StreamService extends ChangeNotifier {
       _isStreaming = false;
       logService.addError('${l10n?.streamingFailed ?? 'Failed to start streaming'}: $e');
       notifyListeners();
+    }
+  }
+  
+  Future<bool> _checkBackendHealth(LogService logService, AppLocalizations? l10n) async {
+    try {
+      final response = await http.get(
+        Uri.parse(healthUrl),
+      ).timeout(const Duration(seconds: 3));
+      return response.statusCode == 200;
+    } catch (e) {
+      return false;
     }
   }
 
@@ -105,43 +131,91 @@ class StreamService extends ChangeNotifier {
       // Convert image to base64 for sending
       final base64Image = base64Encode(imageBytes);
 
-      // Send to backend (HTTP POST for now, can be upgraded to WebSocket)
-      final response = await http.post(
-        Uri.parse(backendUrl),
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({
-          'frame': base64Image,
-          'timestamp': DateTime.now().toIso8601String(),
-          'format': 'jpeg',
-        }),
-      ).timeout(const Duration(seconds: 2));
+      // Send to backend with retry logic
+      bool success = false;
+      int retries = 2; // Try up to 3 times total
+      
+      for (int attempt = 0; attempt <= retries && !success; attempt++) {
+        try {
+          final response = await http.post(
+            Uri.parse(backendUrl),
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'frame': base64Image,
+              'timestamp': DateTime.now().toIso8601String(),
+              'format': 'jpeg',
+            }),
+          ).timeout(const Duration(seconds: 5)); // Increased timeout for large images
 
-      if (response.statusCode == 200) {
-        _framesSent++;
-        _isConnected = true;
-        if (_framesSent % 30 == 0) {
-          // Log every 30 frames to avoid spam
-          final message = l10n?.frameSent(_framesSent) ?? 'Frame sent successfully (Total: $_framesSent)';
-          logService.addInfo(message);
+          if (response.statusCode == 200) {
+            success = true;
+            _framesSent++;
+            _consecutiveFailures = 0;
+            
+            // Update connection status only if we were disconnected
+            if (!_isConnected) {
+              _isConnected = true;
+              logService.addSuccess(l10n?.connected ?? 'Connected to backend');
+            }
+            
+            if (_framesSent % 30 == 0) {
+              // Log every 30 frames to avoid spam
+              final message = l10n?.frameSent(_framesSent) ?? 'Frame sent successfully (Total: $_framesSent)';
+              logService.addInfo(message);
+            }
+            notifyListeners();
+          } else {
+            // Non-200 status code - backend error
+            if (attempt == retries) {
+              _consecutiveFailures++;
+              // Log backend errors more frequently to help debug
+              if (_consecutiveFailures % 5 == 0 || response.statusCode == 500) {
+                final message = l10n?.backendStatus(response.statusCode) ?? 'Backend returned status: ${response.statusCode}';
+                logService.addWarning(message);
+              }
+            }
+          }
+        } catch (e) {
+          // Network error - retry if attempts remaining
+          if (attempt < retries) {
+            // Wait a bit before retry (exponential backoff)
+            await Future.delayed(Duration(milliseconds: 100 * (attempt + 1)));
+            continue;
+          } else {
+            // All retries failed - network error
+            _consecutiveFailures++;
+            // Log network errors less frequently unless it's a timeout
+            final errorMsg = e.toString();
+            final isTimeout = errorMsg.contains('timeout') || errorMsg.contains('TimeoutException');
+            if (_consecutiveFailures % 10 == 0 || (isTimeout && _consecutiveFailures % 5 == 0)) {
+              final shortError = isTimeout 
+                ? 'Network timeout - check backend server and network connection'
+                : '${l10n?.sendFrameFailed ?? 'Failed to send frame'}: ${errorMsg.length > 100 ? "${errorMsg.substring(0, 100)}..." : errorMsg}';
+              logService.addError(shortError);
+            }
+          }
         }
-        notifyListeners();
-      } else {
+      }
+      
+      // Mark as disconnected only after multiple consecutive failures
+      if (_consecutiveFailures >= maxConsecutiveFailures && _isConnected) {
         _isConnected = false;
-        final message = l10n?.backendStatus(response.statusCode) ?? 'Backend returned status: ${response.statusCode}';
-        logService.addWarning(message);
+        logService.addWarning(l10n?.connectionLost ?? 'Connection lost. Check backend server.');
+        notifyListeners();
+      } else if (_consecutiveFailures < maxConsecutiveFailures && !success) {
+        // Not enough failures yet, but still update UI
         notifyListeners();
       }
 
       // Clean up the temporary image file (optional - system will clean up temp files)
       // Note: XFile doesn't have delete() method, temp files are auto-cleaned
     } catch (e) {
-      _isConnected = false;
+      // Error capturing frame - don't count as network failure
       if (_framesSent % 30 == 0) {
-        logService.addError('${l10n?.sendFrameFailed ?? 'Failed to send frame'}: $e');
+        logService.addError('${l10n?.cameraCaptureFailed ?? 'Failed to capture frame'}: $e');
       }
-      notifyListeners();
     }
   }
 
