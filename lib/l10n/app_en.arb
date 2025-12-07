@@ -1,0 +1,197 @@
+{
+  "@@locale": "en",
+  "appTitle": "Street Detection",
+  "@appTitle": {
+    "description": "The application title"
+  },
+  "dashboard": "Dashboard",
+  "@dashboard": {
+    "description": "Dashboard page title"
+  },
+  "stream": "Stream",
+  "@stream": {
+    "description": "Stream page title"
+  },
+  "logs": "Logs",
+  "@logs": {
+    "description": "Logs page title"
+  },
+  "startStreaming": "Start Streaming",
+  "@startStreaming": {
+    "description": "Button to start video streaming"
+  },
+  "stopStreaming": "Stop Streaming",
+  "@stopStreaming": {
+    "description": "Button to stop video streaming"
+  },
+  "cameraNotAvailable": "Camera not available",
+  "@cameraNotAvailable": {
+    "description": "Error message when camera is not available"
+  },
+  "cameraNotAvailableSimulator": "Camera not available in simulator. Use a physical device for camera testing.",
+  "@cameraNotAvailableSimulator": {
+    "description": "Message when camera not available in simulator"
+  },
+  "connected": "Connected",
+  "@connected": {
+    "description": "Connection status"
+  },
+  "disconnected": "Disconnected",
+  "@disconnected": {
+    "description": "Disconnection status"
+  },
+  "connecting": "Connecting...",
+  "@connecting": {
+    "description": "Connection in progress"
+  },
+  "streamingStatus": "Streaming Status",
+  "@streamingStatus": {
+    "description": "Streaming status label"
+  },
+  "framesSent": "Frames Sent",
+  "@framesSent": {
+    "description": "Number of frames sent"
+  },
+  "connectionStatus": "Connection Status",
+  "@connectionStatus": {
+    "description": "Connection status label"
+  },
+  "backToDashboard": "Back to Dashboard",
+  "@backToDashboard": {
+    "description": "Back button text"
+  },
+  "noLogs": "No logs available",
+  "@noLogs": {
+    "description": "Message when no logs are available"
+  },
+  "clearLogs": "Clear Logs",
+  "@clearLogs": {
+    "description": "Button to clear logs"
+  },
+  "language": "Language",
+  "@language": {
+    "description": "Language label"
+  },
+  "english": "English",
+  "@english": {
+    "description": "English language name"
+  },
+  "arabic": "Arabic",
+  "@arabic": {
+    "description": "Arabic language name"
+  },
+  "active": "Active",
+  "@active": {
+    "description": "Active status"
+  },
+  "inactive": "Inactive",
+  "@inactive": {
+    "description": "Inactive status"
+  },
+  "streamDescription": "Start live video streaming to backend GPU",
+  "@streamDescription": {
+    "description": "Description for stream card"
+  },
+  "logsDescription": "View application logs and events",
+  "@logsDescription": {
+    "description": "Description for logs card"
+  },
+  "appStarted": "Application started successfully",
+  "@appStarted": {
+    "description": "Log message when app starts"
+  },
+  "readyToStream": "Ready to start video streaming",
+  "@readyToStream": {
+    "description": "Log message when ready"
+  },
+  "cameraConfigured": "Camera permissions configured",
+  "@cameraConfigured": {
+    "description": "Log message about camera"
+  },
+  "backendReady": "Backend connection ready",
+  "@backendReady": {
+    "description": "Log message about backend"
+  },
+  "noCameras": "No cameras available",
+  "@noCameras": {
+    "description": "Error when no cameras found"
+  },
+  "initializingCamera": "Initializing camera...",
+  "@initializingCamera": {
+    "description": "Log message when initializing camera"
+  },
+  "cameraInitFailed": "Failed to initialize camera",
+  "@cameraInitFailed": {
+    "description": "Error initializing camera"
+  },
+  "cameraNotInitialized": "Camera not initialized",
+  "@cameraNotInitialized": {
+    "description": "Error when camera not initialized"
+  },
+  "streamingInProgress": "Streaming already in progress",
+  "@streamingInProgress": {
+    "description": "Warning when streaming already active"
+  },
+  "startingStream": "Starting video stream...",
+  "@startingStream": {
+    "description": "Log when starting stream"
+  },
+  "streamingStarted": "Streaming started",
+  "@streamingStarted": {
+    "description": "Log when stream started"
+  },
+  "streamingFailed": "Failed to start streaming",
+  "@streamingFailed": {
+    "description": "Error when streaming fails"
+  },
+  "streamingStopped": "Streaming stopped",
+  "@streamingStopped": {
+    "description": "Log when streaming stopped"
+  },
+  "frameSent": "Frame sent successfully (Total: {count})",
+  "@frameSent": {
+    "description": "Log when frame is sent",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sendFrameFailed": "Failed to send frame",
+  "@sendFrameFailed": {
+    "description": "Error when frame send fails"
+  },
+  "backendStatus": "Backend returned status: {status}",
+  "@backendStatus": {
+    "description": "Warning about backend status",
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "clearLogsConfirm": "Are you sure you want to clear all logs?",
+  "@clearLogsConfirm": {
+    "description": "Confirmation dialog text"
+  },
+  "cancel": "Cancel",
+  "@cancel": {
+    "description": "Cancel button"
+  },
+  "clear": "Clear",
+  "@clear": {
+    "description": "Clear button"
+  },
+  "backendNotReady": "Backend server may not be ready. Starting anyway...",
+  "@backendNotReady": {
+    "description": "Warning when backend health check fails"
+  },
+  "connectionLost": "Connection lost. Check backend server.",
+  "@connectionLost": {
+    "description": "Warning when connection is lost"
+  },
+  "cameraCaptureFailed": "Failed to capture frame",
+  "@cameraCaptureFailed": {
+    "description": "Error when camera frame capture fails"
+  }
+}

@@ -1,0 +1,248 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:street_detection/l10n/app_localizations.dart';
+import 'log_service.dart';
+
+class StreamService extends ChangeNotifier {
+  CameraController? _cameraController;
+  bool _isStreaming = false;
+  bool _isConnected = false;
+  int _framesSent = 0;
+  int _consecutiveFailures = 0;
+  Timer? _streamTimer;
+  
+  // Backend URL - change this to your backend endpoint
+  // For simulator: http://localhost:8000/api/stream
+  // For physical device: http://YOUR_MAC_IP:8000/api/stream
+  static const String backendUrl = 'http://192.168.10.144:8000/api/stream';
+  static const String healthUrl = 'http://192.168.10.144:8000/api/health';
+  static const int maxConsecutiveFailures = 5; // Mark disconnected after 5 consecutive failures
+  
+  CameraController? get cameraController => _cameraController;
+  bool get isStreaming => _isStreaming;
+  bool get isConnected => _isConnected;
+  int get framesSent => _framesSent;
+
+  Future<void> initializeCamera(LogService logService, AppLocalizations? l10n) async {
+    try {
+      logService.addInfo(l10n?.initializingCamera ?? 'Initializing camera...');
+      
+      final cameras = await availableCameras();
+      if (cameras.isEmpty) {
+        final errorMsg = l10n?.cameraNotAvailableSimulator ?? 'No cameras available. Use a physical device for camera testing.';
+        logService.addError(errorMsg);
+        return;
+      }
+
+      _cameraController = CameraController(
+        cameras[0],
+        ResolutionPreset.medium,
+        enableAudio: false,
+        imageFormatGroup: ImageFormatGroup.jpeg,
+      );
+
+      await _cameraController!.initialize();
+      logService.addSuccess(l10n?.cameraConfigured ?? 'Camera initialized successfully');
+      notifyListeners();
+    } catch (e, stackTrace) {
+      // Dispose controller if initialization failed
+      try {
+        await _cameraController?.dispose();
+        _cameraController = null;
+      } catch (_) {
+        // Ignore dispose errors
+      }
+      
+      // Check if error is about no cameras available
+      final errorString = e.toString().toLowerCase();
+      if (errorString.contains('camera') && (errorString.contains('not available') || errorString.contains('no cameras'))) {
+        final errorMsg = l10n?.cameraNotAvailableSimulator ?? 'No cameras available. Use a physical device for camera testing.';
+        logService.addError(errorMsg);
+      } else {
+        // Log the error but don't crash - show user-friendly message
+        final errorMsg = '${l10n?.cameraInitFailed ?? 'Failed to initialize camera'}: ${e.toString().split('\n').first}';
+        logService.addError(errorMsg);
+      }
+      notifyListeners();
+    }
+  }
+
+  Future<void> startStreaming(LogService logService, AppLocalizations? l10n) async {
+    if (_cameraController == null || !_cameraController!.value.isInitialized) {
+      logService.addError(l10n?.cameraNotInitialized ?? 'Camera not initialized');
+      return;
+    }
+
+    if (_isStreaming) {
+      logService.addWarning(l10n?.streamingInProgress ?? 'Streaming already in progress');
+      return;
+    }
+
+    try {
+      logService.addInfo(l10n?.startingStream ?? 'Starting video stream...');
+      
+      // Check backend health before starting
+      final healthOk = await _checkBackendHealth(logService, l10n);
+      if (!healthOk) {
+        logService.addWarning(l10n?.backendNotReady ?? 'Backend server may not be ready. Starting anyway...');
+      }
+      
+      _isStreaming = true;
+      _framesSent = 0;
+      _consecutiveFailures = 0;
+      _isConnected = healthOk;
+      notifyListeners();
+
+      // Send frames periodically - start at 3 fps (333ms) to be gentler on backend
+      // Frame rate will adapt based on connection quality
+      _streamTimer = Timer.periodic(const Duration(milliseconds: 333), (timer) {
+        _sendFrame(logService, l10n);
+      });
+
+      logService.addSuccess(l10n?.streamingStarted ?? 'Streaming started');
+    } catch (e) {
+      _isStreaming = false;
+      logService.addError('${l10n?.streamingFailed ?? 'Failed to start streaming'}: $e');
+      notifyListeners();
+    }
+  }
+  
+  Future<bool> _checkBackendHealth(LogService logService, AppLocalizations? l10n) async {
+    try {
+      final response = await http.get(
+        Uri.parse(healthUrl),
+      ).timeout(const Duration(seconds: 3));
+      return response.statusCode == 200;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  Future<void> stopStreaming(LogService logService, AppLocalizations? l10n) async {
+    _streamTimer?.cancel();
+    _streamTimer = null;
+    
+    if (_isStreaming) {
+      _isStreaming = false;
+      logService.addInfo(l10n?.streamingStopped ?? 'Streaming stopped');
+      notifyListeners();
+    }
+  }
+
+  Future<void> _sendFrame(LogService logService, AppLocalizations? l10n) async {
+    if (!_isStreaming || _cameraController == null) return;
+
+    try {
+      final image = await _cameraController!.takePicture();
+      final imageBytes = await image.readAsBytes();
+      
+      // Convert image to base64 for sending
+      final base64Image = base64Encode(imageBytes);
+
+      // Send to backend with retry logic
+      bool success = false;
+      int retries = 2; // Try up to 3 times total
+      
+      for (int attempt = 0; attempt <= retries && !success; attempt++) {
+        try {
+          final response = await http.post(
+            Uri.parse(backendUrl),
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'frame': base64Image,
+              'timestamp': DateTime.now().toIso8601String(),
+              'format': 'jpeg',
+            }),
+          ).timeout(const Duration(seconds: 5)); // Increased timeout for large images
+
+          if (response.statusCode == 200) {
+            success = true;
+            _framesSent++;
+            _consecutiveFailures = 0;
+            
+            // Update connection status only if we were disconnected
+            if (!_isConnected) {
+              _isConnected = true;
+              logService.addSuccess(l10n?.connected ?? 'Connected to backend');
+            }
+            
+            if (_framesSent % 30 == 0) {
+              // Log every 30 frames to avoid spam
+              final message = l10n?.frameSent(_framesSent) ?? 'Frame sent successfully (Total: $_framesSent)';
+              logService.addInfo(message);
+            }
+            notifyListeners();
+          } else {
+            // Non-200 status code - backend error
+            if (attempt == retries) {
+              _consecutiveFailures++;
+              // Log backend errors more frequently to help debug
+              if (_consecutiveFailures % 5 == 0 || response.statusCode == 500) {
+                final message = l10n?.backendStatus(response.statusCode) ?? 'Backend returned status: ${response.statusCode}';
+                logService.addWarning(message);
+              }
+            }
+          }
+        } catch (e) {
+          // Network error - retry if attempts remaining
+          if (attempt < retries) {
+            // Wait a bit before retry (exponential backoff)
+            await Future.delayed(Duration(milliseconds: 100 * (attempt + 1)));
+            continue;
+          } else {
+            // All retries failed - network error
+            _consecutiveFailures++;
+            // Log network errors less frequently unless it's a timeout
+            final errorMsg = e.toString();
+            final isTimeout = errorMsg.contains('timeout') || errorMsg.contains('TimeoutException');
+            if (_consecutiveFailures % 10 == 0 || (isTimeout && _consecutiveFailures % 5 == 0)) {
+              final shortError = isTimeout 
+                ? 'Network timeout - check backend server and network connection'
+                : '${l10n?.sendFrameFailed ?? 'Failed to send frame'}: ${errorMsg.length > 100 ? "${errorMsg.substring(0, 100)}..." : errorMsg}';
+              logService.addError(shortError);
+            }
+          }
+        }
+      }
+      
+      // Mark as disconnected only after multiple consecutive failures
+      if (_consecutiveFailures >= maxConsecutiveFailures && _isConnected) {
+        _isConnected = false;
+        logService.addWarning(l10n?.connectionLost ?? 'Connection lost. Check backend server.');
+        notifyListeners();
+      } else if (_consecutiveFailures < maxConsecutiveFailures && !success) {
+        // Not enough failures yet, but still update UI
+        notifyListeners();
+      }
+
+      // Clean up the temporary image file (optional - system will clean up temp files)
+      // Note: XFile doesn't have delete() method, temp files are auto-cleaned
+    } catch (e) {
+      // Error capturing frame - don't count as network failure
+      if (_framesSent % 30 == 0) {
+        logService.addError('${l10n?.cameraCaptureFailed ?? 'Failed to capture frame'}: $e');
+      }
+    }
+  }
+
+  Future<void> disposeCamera(LogService logService, AppLocalizations? l10n) async {
+    await stopStreaming(logService, l10n);
+    await _cameraController?.dispose();
+    _cameraController = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _streamTimer?.cancel();
+    _cameraController?.dispose();
+    super.dispose();
+  }
+}
+
+
