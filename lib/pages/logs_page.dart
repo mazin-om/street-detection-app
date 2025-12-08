@@ -42,9 +42,10 @@ class LogsPage extends StatelessWidget {
         body: Center(child: CircularProgressIndicator()),
       );
     }
-    final logService = Provider.of<LogService>(context);
 
-    return Scaffold(
+    return Consumer<LogService>(
+      builder: (context, logService, child) {
+        return Scaffold(
       appBar: AppBar(
         title: Text(l10n.logs),
         actions: [
@@ -63,6 +64,7 @@ class LogsPage extends StatelessWidget {
                     ),
                     TextButton(
                       onPressed: () {
+                        final logService = Provider.of<LogService>(context, listen: false);
                         logService.clearLogs();
                         Navigator.pop(context);
                       },
@@ -124,6 +126,8 @@ class LogsPage extends StatelessWidget {
                 );
               },
             ),
+        );
+      },
     );
   }
 }

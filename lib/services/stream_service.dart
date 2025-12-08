@@ -13,6 +13,8 @@ class StreamService extends ChangeNotifier {
   int _framesSent = 0;
   int _consecutiveFailures = 0;
   Timer? _streamTimer;
+  Timer? _healthCheckTimer; // Periodic health check
+  bool _isCapturing = false; // Track if a capture is in progress
   
   // Backend URL - change this to your backend endpoint
   // For simulator: http://localhost:8000/api/stream
@@ -96,10 +98,27 @@ class StreamService extends ChangeNotifier {
       _isConnected = healthOk;
       notifyListeners();
 
-      // Send frames periodically - start at 3 fps (333ms) to be gentler on backend
+      // Send frames periodically - start at 2 fps (500ms) to avoid camera conflicts
       // Frame rate will adapt based on connection quality
-      _streamTimer = Timer.periodic(const Duration(milliseconds: 333), (timer) {
+      _streamTimer = Timer.periodic(const Duration(milliseconds: 500), (timer) {
         _sendFrame(logService, l10n);
+      });
+
+      // Periodic health check to maintain connection status even if camera fails
+      _healthCheckTimer = Timer.periodic(const Duration(seconds: 3), (timer) async {
+        if (_isStreaming) {
+          final healthOk = await _checkBackendHealth(logService, l10n);
+          if (healthOk && !_isConnected) {
+            _isConnected = true;
+            _consecutiveFailures = 0;
+            logService.addSuccess(l10n?.connected ?? 'Connected to backend');
+            notifyListeners();
+          } else if (!healthOk && _isConnected) {
+            _isConnected = false;
+            logService.addWarning(l10n?.connectionLost ?? 'Connection lost. Check backend server.');
+            notifyListeners();
+          }
+        }
       });
 
       logService.addSuccess(l10n?.streamingStarted ?? 'Streaming started');
@@ -124,6 +143,8 @@ class StreamService extends ChangeNotifier {
   Future<void> stopStreaming(LogService logService, AppLocalizations? l10n) async {
     _streamTimer?.cancel();
     _streamTimer = null;
+    _healthCheckTimer?.cancel();
+    _healthCheckTimer = null;
     
     if (_isStreaming) {
       _isStreaming = false;
@@ -133,7 +154,10 @@ class StreamService extends ChangeNotifier {
   }
 
   Future<void> _sendFrame(LogService logService, AppLocalizations? l10n) async {
-    if (!_isStreaming || _cameraController == null) return;
+    // Skip if not streaming, no camera, or already capturing
+    if (!_isStreaming || _cameraController == null || _isCapturing) return;
+
+    _isCapturing = true; // Mark that we're capturing
 
     try {
       final image = await _cameraController!.takePicture();
@@ -224,9 +248,22 @@ class StreamService extends ChangeNotifier {
       // Note: XFile doesn't have delete() method, temp files are auto-cleaned
     } catch (e) {
       // Error capturing frame - don't count as network failure
-      if (_framesSent % 30 == 0) {
+      final errorMsg = e.toString().toLowerCase();
+      final isCameraBusy = errorMsg.contains('previous capture') || 
+                          errorMsg.contains('not returned yet') ||
+                          errorMsg.contains('camera exception');
+      
+      if (isCameraBusy) {
+        // Camera is busy - this is expected, just skip this frame
+        // Don't log every time to avoid spam
+        // Don't increment failures - this is a camera issue, not connection issue
+      } else if (_framesSent % 30 == 0) {
         logService.addError('${l10n?.cameraCaptureFailed ?? 'Failed to capture frame'}: $e');
       }
+      // Note: We don't increment _consecutiveFailures for camera errors
+      // Connection status is maintained by periodic health checks
+    } finally {
+      _isCapturing = false; // Always reset the flag
     }
   }
 
@@ -240,6 +277,7 @@ class StreamService extends ChangeNotifier {
   @override
   void dispose() {
     _streamTimer?.cancel();
+    _healthCheckTimer?.cancel();
     _cameraController?.dispose();
     super.dispose();
   }
