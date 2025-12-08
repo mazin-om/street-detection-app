@@ -69,6 +69,8 @@ void main() {
   // Run the app with error boundary
   runZonedGuarded(
     () {
+      WidgetsFlutterBinding.ensureInitialized(); // Ensure Flutter binding is initialized
+      
       runApp(
         MultiProvider(
           providers: [

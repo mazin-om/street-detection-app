@@ -23,21 +23,21 @@ class _DashboardPageState extends State<DashboardPage> {
     // Use a delayed callback to ensure context is fully available
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Future.delayed(const Duration(milliseconds: 100), () {
-        if (mounted) {
+      if (mounted) {
           try {
-            final logService = Provider.of<LogService>(context, listen: false);
-            final l10n = AppLocalizations.of(context);
-            if (l10n != null) {
-              logService.addSuccess(l10n.appStarted);
-              logService.addInfo(l10n.readyToStream);
-              logService.addInfo(l10n.cameraConfigured);
-              logService.addInfo(l10n.backendReady);
+        final logService = Provider.of<LogService>(context, listen: false);
+        final l10n = AppLocalizations.of(context);
+        if (l10n != null) {
+          logService.addSuccess(l10n.appStarted);
+          logService.addInfo(l10n.readyToStream);
+          logService.addInfo(l10n.cameraConfigured);
+          logService.addInfo(l10n.backendReady);
             }
           } catch (e) {
             // Silently fail - app should still work
             debugPrint('Error adding initial logs: $e');
-          }
         }
+      }
       });
     });
   }

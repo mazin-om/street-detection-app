@@ -26,7 +26,7 @@ class StreamService extends ChangeNotifier {
       return _settingsService!.backendStreamUrl;
     }
     // Fallback to default if settings not ready yet
-    return 'http://192.168.10.144:8000/api/stream';
+    return 'http://192.168.10.194:8000/api/stream';
   }
   
   String get healthUrl {
@@ -34,7 +34,7 @@ class StreamService extends ChangeNotifier {
       return _settingsService!.backendHealthUrl;
     }
     // Fallback to default if settings not ready yet
-    return 'http://192.168.10.144:8000/api/health';
+    return 'http://192.168.10.194:8000/api/health';
   }
 
   void setSettingsService(SettingsService settingsService) {
