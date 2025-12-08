@@ -7,6 +7,30 @@ import 'package:street_detection/l10n/app_localizations.dart';
 import 'log_service.dart';
 import 'settings_service.dart';
 
+/// Detection result from YOLO model
+class Detection {
+  final List<double> bbox; // [x1, y1, x2, y2] normalized (0-1)
+  final String className;
+  final int classId;
+  final double confidence;
+
+  Detection({
+    required this.bbox,
+    required this.className,
+    required this.classId,
+    required this.confidence,
+  });
+
+  factory Detection.fromJson(Map<String, dynamic> json) {
+    return Detection(
+      bbox: List<double>.from(json['bbox']),
+      className: json['class'] as String,
+      classId: json['class_id'] as int,
+      confidence: (json['confidence'] as num).toDouble(),
+    );
+  }
+}
+
 class StreamService extends ChangeNotifier {
   CameraController? _cameraController;
   bool _isStreaming = false;
@@ -17,6 +41,7 @@ class StreamService extends ChangeNotifier {
   Timer? _healthCheckTimer; // Periodic health check
   bool _isCapturing = false; // Track if a capture is in progress
   SettingsService? _settingsService;
+  List<Detection> _latestDetections = []; // Latest detection results
   
   static const int maxConsecutiveFailures = 5; // Mark disconnected after 5 consecutive failures
 
@@ -55,6 +80,7 @@ class StreamService extends ChangeNotifier {
   bool get isStreaming => _isStreaming;
   bool get isConnected => _isConnected;
   int get framesSent => _framesSent;
+  List<Detection> get latestDetections => _latestDetections;
 
   Future<void> initializeCamera(LogService logService, AppLocalizations? l10n) async {
     try {
@@ -243,6 +269,21 @@ class StreamService extends ChangeNotifier {
             success = true;
             _framesSent++;
             _consecutiveFailures = 0;
+            
+            // Parse detection results from response
+            try {
+              final responseData = jsonDecode(response.body);
+              if (responseData['detections'] != null) {
+                _latestDetections = (responseData['detections'] as List)
+                    .map((detectionJson) => Detection.fromJson(detectionJson))
+                    .toList();
+              } else {
+                _latestDetections = [];
+              }
+            } catch (e) {
+              // If parsing fails, clear detections
+              _latestDetections = [];
+            }
             
             // Update connection status only if we were disconnected
             if (!_isConnected) {

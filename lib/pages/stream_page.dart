@@ -133,11 +133,23 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
       ),
       body: Column(
         children: [
-          // Camera Preview
+          // Camera Preview with Detection Overlays
           Expanded(
             flex: 3,
             child: _isInitialized && streamService.cameraController != null
-                ? CameraPreview(streamService.cameraController!)
+                ? Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CameraPreview(streamService.cameraController!),
+                      // Detection overlays
+                      CustomPaint(
+                        painter: DetectionPainter(
+                          detections: streamService.latestDetections,
+                        ),
+                        child: Container(),
+                      ),
+                    ],
+                  )
                 : _cameraError
                     ? Center(
                         child: Padding(
@@ -189,6 +201,13 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
                   l10n.framesSent,
                   '${streamService.framesSent}',
                   Colors.blue,
+                ),
+                const SizedBox(height: 8),
+                _buildStatusRow(
+                  context,
+                  'Detections',
+                  '${streamService.latestDetections.length}',
+                  streamService.latestDetections.isNotEmpty ? Colors.orange : Colors.grey,
                 ),
               ],
             ),
@@ -267,6 +286,81 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
         ),
       ],
     );
+  }
+}
+
+/// Custom painter to draw detection bounding boxes and labels
+class DetectionPainter extends CustomPainter {
+  final List<Detection> detections;
+
+  DetectionPainter({required this.detections});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (detections.isEmpty) return;
+
+    final paint = Paint()
+      ..color = Colors.green
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0;
+
+    final textStyle = TextStyle(
+      color: Colors.green,
+      fontSize: 14,
+      fontWeight: FontWeight.bold,
+      shadows: [
+        Shadow(
+          offset: const Offset(1, 1),
+          blurRadius: 2,
+          color: Colors.black.withOpacity(0.8),
+        ),
+      ],
+    );
+
+    for (final detection in detections) {
+      // Convert normalized coordinates to screen coordinates
+      final x1 = detection.bbox[0] * size.width;
+      final y1 = detection.bbox[1] * size.height;
+      final x2 = detection.bbox[2] * size.width;
+      final y2 = detection.bbox[3] * size.height;
+
+      // Draw bounding box
+      final rect = Rect.fromLTRB(x1, y1, x2, y2);
+      canvas.drawRect(rect, paint);
+
+      // Draw label background
+      final labelText = '${detection.className} ${(detection.confidence * 100).toStringAsFixed(0)}%';
+      final textSpan = TextSpan(text: labelText, style: textStyle);
+      final textPainter = TextPainter(
+        text: textSpan,
+        textDirection: TextDirection.ltr,
+      );
+      textPainter.layout();
+
+      // Position label above the box
+      final labelY = (y1 - textPainter.height - 4).clamp(0.0, size.height - textPainter.height);
+      
+      // Draw label background rectangle
+      final labelRect = Rect.fromLTWH(
+        x1,
+        labelY,
+        textPainter.width + 8,
+        textPainter.height + 4,
+      );
+      final labelPaint = Paint()
+        ..color = Colors.green.withOpacity(0.7)
+        ..style = PaintingStyle.fill;
+      canvas.drawRect(labelRect, labelPaint);
+
+      // Draw label text
+      textPainter.paint(canvas, Offset(x1 + 4, labelY + 2));
+    }
+  }
+
+  @override
+  bool shouldRepaint(DetectionPainter oldDelegate) {
+    return oldDelegate.detections.length != detections.length ||
+        oldDelegate.detections != detections;
   }
 }
 

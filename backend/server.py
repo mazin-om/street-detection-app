@@ -22,12 +22,24 @@ except ImportError:
     CUDA_AVAILABLE = False
     DEVICE = None
 
+# Configure logging early
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+# Try to import ultralytics for YOLO support
+try:
+    from ultralytics import YOLO
+    YOLO_AVAILABLE = True
+except ImportError:
+    YOLO_AVAILABLE = False
+    # Logger will be available after this point
+
 app = Flask(__name__)
 CORS(app)  # Enable CORS for Flutter app
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+# YOLO Model - loaded at startup
+yolo_model = None
+MODEL_PATH = 'models/best.pt'  # Relative to backend directory
 
 # Log GPU status
 if TORCH_AVAILABLE:
@@ -39,6 +51,26 @@ if TORCH_AVAILABLE:
 else:
     logger.info("PyTorch not installed - GPU processing disabled (CPU only)")
     CUDA_AVAILABLE = False
+
+# Load YOLO model
+if YOLO_AVAILABLE:
+    try:
+        import os
+        model_full_path = os.path.join(os.path.dirname(__file__), MODEL_PATH)
+        if os.path.exists(model_full_path):
+            logger.info(f"Loading YOLO model from: {model_full_path}")
+            device_str = 'cuda' if CUDA_AVAILABLE else 'cpu'
+            yolo_model = YOLO(model_full_path)
+            yolo_model.to(device_str)
+            logger.info(f"YOLO model loaded successfully on {device_str}")
+        else:
+            logger.warning(f"YOLO model not found at: {model_full_path}")
+            logger.warning("YOLO detection will be disabled")
+    except Exception as e:
+        logger.error(f"Failed to load YOLO model: {str(e)}")
+        yolo_model = None
+else:
+    logger.warning("Ultralytics not available - YOLO detection disabled")
 
 # Statistics
 stats = {
@@ -110,65 +142,66 @@ def receive_frame():
 
 def process_frame_with_gpu(frame):
     """
-    Process video frame using CUDA GPU for street sign detection.
+    Process video frame using YOLO model for street asset detection.
     
     Args:
-        frame: OpenCV image (numpy array)
+        frame: OpenCV image (numpy array) in BGR format
     
     Returns:
-        List of detections with bounding boxes and confidence scores
+        List of detections with bounding boxes, classes, and confidence scores
+        Format: [{'bbox': [x1, y1, x2, y2], 'class': str, 'confidence': float}, ...]
     """
     try:
-        # Convert frame to tensor and move to GPU
-        if TORCH_AVAILABLE and CUDA_AVAILABLE:
-            # Convert BGR to RGB (OpenCV uses BGR, PyTorch uses RGB)
-            frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            
-            # Normalize and convert to tensor
-            frame_tensor = torch.from_numpy(frame_rgb).float()
-            frame_tensor = frame_tensor.permute(2, 0, 1)  # HWC to CHW
-            frame_tensor = frame_tensor / 255.0  # Normalize to [0, 1]
-            frame_tensor = frame_tensor.unsqueeze(0)  # Add batch dimension
-            
-            # Move to GPU
-            frame_tensor = frame_tensor.to(DEVICE)
-            
-            # Verify tensor is on GPU
-            if frame_tensor.device.type == 'cuda':
-                logger.debug(f"Frame tensor moved to GPU: {torch.cuda.get_device_name(0)}")
-            
-            # TODO: Add your actual model inference here
-            # Example structure:
-            # model = load_your_model()
-            # model.eval()
-            # with torch.no_grad():
-            #     outputs = model(frame_tensor)
-            #     detections = parse_detections(outputs)
-            
-            # For now, return empty detections (placeholder)
-            # You can add actual YOLO, SSD, or custom model here
-            detections = []
-            
-            # Example: Basic edge detection on GPU as demonstration
-            # Convert back to numpy for OpenCV operations
-            frame_gpu = frame_tensor.squeeze(0).cpu().numpy()
-            frame_gpu = (frame_gpu * 255).astype(np.uint8)
-            frame_gpu = frame_gpu.transpose(1, 2, 0)  # CHW to HWC
-            frame_gpu = cv2.cvtColor(frame_gpu, cv2.COLOR_RGB2BGR)
-            
-            # You can add actual detection logic here
-            # For example, using a pre-trained model:
-            # detections = detect_street_signs(frame_gpu)
-            
-        else:
-            # Fallback to CPU processing
-            logger.warning("CUDA not available, using CPU processing")
-            detections = []
+        if yolo_model is None:
+            logger.debug("YOLO model not loaded, returning empty detections")
+            return []
+        
+        # YOLO expects RGB format, OpenCV uses BGR
+        frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        
+        # Run YOLO inference
+        # conf: confidence threshold (0.25 default)
+        # device: automatically uses GPU if available
+        results = yolo_model(frame_rgb, conf=0.25, verbose=False)
+        
+        detections = []
+        
+        # Parse YOLO results
+        for result in results:
+            boxes = result.boxes
+            if boxes is not None and len(boxes) > 0:
+                for box in boxes:
+                    # Get bounding box coordinates (xyxy format)
+                    x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
+                    
+                    # Get confidence score
+                    confidence = float(box.conf[0].cpu().numpy())
+                    
+                    # Get class ID and name
+                    class_id = int(box.cls[0].cpu().numpy())
+                    class_name = yolo_model.names[class_id] if hasattr(yolo_model, 'names') else f"class_{class_id}"
+                    
+                    # Convert to relative coordinates (0-1) for Flutter overlay
+                    frame_height, frame_width = frame.shape[:2]
+                    detection = {
+                        'bbox': [
+                            float(x1 / frame_width),   # x1 normalized
+                            float(y1 / frame_height), # y1 normalized
+                            float(x2 / frame_width),   # x2 normalized
+                            float(y2 / frame_height)   # y2 normalized
+                        ],
+                        'class': class_name,
+                        'class_id': class_id,
+                        'confidence': round(confidence, 3)
+                    }
+                    detections.append(detection)
         
         return detections
         
     except Exception as e:
-        logger.error(f"Error in GPU processing: {str(e)}")
+        logger.error(f"Error in YOLO processing: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
         return []
 
 @app.route('/api/stats', methods=['GET'])
@@ -221,10 +254,21 @@ if __name__ == '__main__':
     else:
         print("PyTorch not installed - Running in CPU mode")
         print("To enable GPU: pip install torch torchvision")
+    
+    if YOLO_AVAILABLE:
+        if yolo_model is not None:
+            print(f"YOLO Model: Loaded successfully")
+            print(f"Model Path: {MODEL_PATH}")
+        else:
+            print("WARNING: YOLO model not loaded - detection disabled")
+    else:
+        print("WARNING: Ultralytics not installed - YOLO detection disabled")
+        print("To enable YOLO: pip install ultralytics")
+    
     print("=" * 50)
     print("Server starting on http://localhost:8000")
     print("Endpoints:")
-    print("  - POST /api/stream - Receive video frames (GPU processed)")
+    print("  - POST /api/stream - Receive video frames (YOLO processed)")
     print("  - GET  /api/stats  - Get server statistics")
     print("  - GET  /api/health - Health check")
     print("=" * 50)
