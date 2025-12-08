@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:street_detection/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import '../services/log_service.dart';
 
-class LogsPage extends StatelessWidget {
+class LogsPage extends StatefulWidget {
   const LogsPage({super.key});
+
+  @override
+  State<LogsPage> createState() => _LogsPageState();
+}
+
+class _LogsPageState extends State<LogsPage> {
 
   Color _getLogColor(LogLevel level) {
     switch (level) {
@@ -36,6 +41,25 @@ class LogsPage extends StatelessWidget {
   }
 
   @override
+  void initState() {
+    super.initState();
+    // Listen to LogService changes
+    Provider.of<LogService>(context, listen: false).addListener(_onLogsChanged);
+  }
+
+  @override
+  void dispose() {
+    Provider.of<LogService>(context, listen: false).removeListener(_onLogsChanged);
+    super.dispose();
+  }
+
+  void _onLogsChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     if (l10n == null) {
@@ -44,39 +68,40 @@ class LogsPage extends StatelessWidget {
       );
     }
 
-    return Consumer<LogService>(
-      builder: (context, logService, child) {
-        return Scaffold(
+    final logService = Provider.of<LogService>(context);
+    
+    return Scaffold(
       appBar: AppBar(
         title: Text(l10n.logs),
         actions: [
           IconButton(
             icon: const Icon(Icons.delete_outline),
-            onPressed: () {
-              showDialog(
+            onPressed: () async {
+              final shouldClear = await showDialog<bool>(
                 context: context,
                 builder: (dialogContext) => AlertDialog(
                   title: Text(l10n.clearLogs),
                   content: Text(l10n.clearLogsConfirm),
                   actions: [
                     TextButton(
-                      onPressed: () => Navigator.pop(dialogContext),
+                      onPressed: () => Navigator.pop(dialogContext, false),
                       child: Text(l10n.cancel),
                     ),
                     TextButton(
-                      onPressed: () {
-                        Navigator.pop(dialogContext); // Close dialog first
-                        // Wait for next frame to ensure dialog is fully dismissed
-                        SchedulerBinding.instance.addPostFrameCallback((_) {
-                          // Use the logService from Consumer scope - clears immediately
-                          logService.clearLogs();
-                        });
-                      },
+                      onPressed: () => Navigator.pop(dialogContext, true),
                       child: Text(l10n.clear),
                     ),
                   ],
                 ),
               );
+              
+              // Clear logs only if user confirmed
+              if (shouldClear == true && mounted) {
+                final service = Provider.of<LogService>(context, listen: false);
+                service.clearLogs();
+                // Force rebuild
+                setState(() {});
+              }
             },
             tooltip: l10n.clearLogs,
           ),
@@ -130,8 +155,6 @@ class LogsPage extends StatelessWidget {
                 );
               },
             ),
-        );
-      },
     );
   }
 }

@@ -15,16 +15,24 @@ class SettingsService extends ChangeNotifier {
   String get backendHealthUrl => '$_backendUrl/api/health';
 
   SettingsService() {
+    // Initialize with default value immediately, then load from storage
+    _backendUrl = _defaultBackendUrl;
+    _isLoading = false;
+    // Load settings asynchronously without blocking
     _loadSettings();
   }
 
   Future<void> _loadSettings() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      _backendUrl = prefs.getString(_backendUrlKey) ?? _defaultBackendUrl;
+      final savedUrl = prefs.getString(_backendUrlKey);
+      if (savedUrl != null && savedUrl.isNotEmpty) {
+        _backendUrl = savedUrl;
+      }
       _isLoading = false;
       notifyListeners();
     } catch (e) {
+      // If loading fails, keep default value
       _backendUrl = _defaultBackendUrl;
       _isLoading = false;
       notifyListeners();

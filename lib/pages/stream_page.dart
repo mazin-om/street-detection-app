@@ -12,19 +12,49 @@ class StreamPage extends StatefulWidget {
   State<StreamPage> createState() => _StreamPageState();
 }
 
-class _StreamPageState extends State<StreamPage> {
+class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
   bool _isInitialized = false;
   bool _cameraError = false;
+  bool _isRetrying = false;
+  DateTime? _lastRetryAttempt;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Don't access context here - wait for didChangeDependencies
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    // When app resumes (e.g., after permission dialog closes), retry camera initialization
+    if (state == AppLifecycleState.resumed && !_isInitialized && !_isRetrying) {
+      // Reset error state and retry initialization
+      setState(() {
+        _cameraError = false;
+        _isRetrying = true;
+      });
+      _initializeCamera().then((_) {
+        if (mounted) {
+          setState(() {
+            _isRetrying = false;
+          });
+        }
+      });
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final streamService = Provider.of<StreamService>(context, listen: false);
+    final logService = Provider.of<LogService>(context, listen: false);
+    final l10n = AppLocalizations.of(context);
+    
+    // Start continuous health checking to show connection status
+    streamService.startHealthCheck(logService, l10n);
+    
     if (!_isInitialized && !_cameraError) {
       _initializeCamera();
     }
@@ -42,16 +72,21 @@ class _StreamPageState extends State<StreamPage> {
         _isInitialized = streamService.cameraController != null &&
             streamService.cameraController!.value.isInitialized;
         _cameraError = !_isInitialized && streamService.cameraController == null;
+        // Reset retrying flag if initialization completed (success or failure)
+        _isRetrying = false;
       });
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     final streamService = Provider.of<StreamService>(context, listen: false);
     final logService = Provider.of<LogService>(context, listen: false);
     // Don't access context in dispose - use a default message or null
     streamService.stopStreaming(logService, null);
+    // Stop health checking when leaving the page
+    streamService.stopHealthCheck();
     super.dispose();
   }
 
@@ -65,6 +100,32 @@ class _StreamPageState extends State<StreamPage> {
     }
     final streamService = Provider.of<StreamService>(context);
     final logService = Provider.of<LogService>(context);
+    
+    // Retry camera initialization if we're in error state and haven't retried recently
+    // This handles cases where permission is granted but lifecycle doesn't change
+    if (_cameraError && !_isInitialized && !_isRetrying && mounted) {
+      final now = DateTime.now();
+      // Only retry if we haven't retried in the last 2 seconds
+      if (_lastRetryAttempt == null || 
+          now.difference(_lastRetryAttempt!).inSeconds >= 2) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _cameraError && !_isInitialized && !_isRetrying) {
+            setState(() {
+              _cameraError = false;
+              _isRetrying = true;
+              _lastRetryAttempt = DateTime.now();
+            });
+            _initializeCamera().then((_) {
+              if (mounted) {
+                setState(() {
+                  _isRetrying = false;
+                });
+              }
+            });
+          }
+        });
+      }
+    }
 
     return Scaffold(
       appBar: AppBar(

@@ -21,8 +21,21 @@ class StreamService extends ChangeNotifier {
   static const int maxConsecutiveFailures = 5; // Mark disconnected after 5 consecutive failures
 
   // Backend URLs - now configurable via SettingsService
-  String get backendUrl => _settingsService?.backendStreamUrl ?? 'http://192.168.10.194:8000/api/stream';
-  String get healthUrl => _settingsService?.backendHealthUrl ?? 'http://192.168.10.194:8000/api/health';
+  String get backendUrl {
+    if (_settingsService != null && !_settingsService!.isLoading) {
+      return _settingsService!.backendStreamUrl;
+    }
+    // Fallback to default if settings not ready yet
+    return 'http://192.168.10.144:8000/api/stream';
+  }
+  
+  String get healthUrl {
+    if (_settingsService != null && !_settingsService!.isLoading) {
+      return _settingsService!.backendHealthUrl;
+    }
+    // Fallback to default if settings not ready yet
+    return 'http://192.168.10.144:8000/api/health';
+  }
 
   void setSettingsService(SettingsService settingsService) {
     if (_settingsService != null) {
@@ -87,6 +100,40 @@ class StreamService extends ChangeNotifier {
     }
   }
 
+  /// Start continuous health checking (runs regardless of streaming status)
+  void startHealthCheck(LogService logService, AppLocalizations? l10n) {
+    // Only start if not already running
+    if (_healthCheckTimer != null && _healthCheckTimer!.isActive) {
+      return;
+    }
+    
+    // Initial health check
+    _checkBackendHealth(logService, l10n).then((healthOk) {
+      if (healthOk != _isConnected) {
+        _isConnected = healthOk;
+        if (healthOk) {
+          logService.addSuccess(l10n?.connected ?? 'Connected to backend');
+        }
+        notifyListeners();
+      }
+    });
+    
+    // Periodic health check - runs continuously regardless of streaming status
+    _healthCheckTimer = Timer.periodic(const Duration(seconds: 3), (timer) async {
+      final healthOk = await _checkBackendHealth(logService, l10n);
+      if (healthOk != _isConnected) {
+        _isConnected = healthOk;
+        if (healthOk) {
+          _consecutiveFailures = 0;
+          logService.addSuccess(l10n?.connected ?? 'Connected to backend');
+        } else {
+          logService.addWarning(l10n?.connectionLost ?? 'Connection lost. Check backend server.');
+        }
+        notifyListeners();
+      }
+    });
+  }
+
   Future<void> startStreaming(LogService logService, AppLocalizations? l10n) async {
     if (_cameraController == null || !_cameraController!.value.isInitialized) {
       logService.addError(l10n?.cameraNotInitialized ?? 'Camera not initialized');
@@ -119,22 +166,8 @@ class StreamService extends ChangeNotifier {
         _sendFrame(logService, l10n);
       });
 
-      // Periodic health check to maintain connection status even if camera fails
-      _healthCheckTimer = Timer.periodic(const Duration(seconds: 3), (timer) async {
-        if (_isStreaming) {
-          final healthOk = await _checkBackendHealth(logService, l10n);
-          if (healthOk && !_isConnected) {
-            _isConnected = true;
-            _consecutiveFailures = 0;
-            logService.addSuccess(l10n?.connected ?? 'Connected to backend');
-            notifyListeners();
-          } else if (!healthOk && _isConnected) {
-            _isConnected = false;
-            logService.addWarning(l10n?.connectionLost ?? 'Connection lost. Check backend server.');
-            notifyListeners();
-          }
-        }
-      });
+      // Note: Health check is now handled separately and runs continuously
+      // No need to start it here as it should already be running
 
       logService.addSuccess(l10n?.streamingStarted ?? 'Streaming started');
     } catch (e) {
@@ -158,14 +191,21 @@ class StreamService extends ChangeNotifier {
   Future<void> stopStreaming(LogService logService, AppLocalizations? l10n) async {
     _streamTimer?.cancel();
     _streamTimer = null;
-    _healthCheckTimer?.cancel();
-    _healthCheckTimer = null;
+    
+    // Note: Don't stop health check timer here - it should run continuously
+    // to show connection status even when not streaming
     
     if (_isStreaming) {
       _isStreaming = false;
       logService.addInfo(l10n?.streamingStopped ?? 'Streaming stopped');
       notifyListeners();
     }
+  }
+  
+  /// Stop health checking (call when service is disposed or page is closed)
+  void stopHealthCheck() {
+    _healthCheckTimer?.cancel();
+    _healthCheckTimer = null;
   }
 
   Future<void> _sendFrame(LogService logService, AppLocalizations? l10n) async {
@@ -295,7 +335,7 @@ class StreamService extends ChangeNotifier {
       _settingsService!.removeListener(_onSettingsChanged);
     }
     _streamTimer?.cancel();
-    _healthCheckTimer?.cancel();
+    stopHealthCheck();
     _cameraController?.dispose();
     super.dispose();
   }

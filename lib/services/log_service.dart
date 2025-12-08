@@ -44,8 +44,9 @@ class LogService extends ChangeNotifier {
   }
 
   void clearLogs() {
+    if (_logs.isEmpty) return; // Already empty, no need to notify
     _logs.clear();
-    notifyListeners();
+    notifyListeners(); // This should trigger Consumer rebuild
   }
 
   void addInfo(String message) => addLog(message, level: LogLevel.info);
