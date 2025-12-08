@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:street_detection/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import '../services/log_service.dart';
@@ -54,19 +55,22 @@ class LogsPage extends StatelessWidget {
             onPressed: () {
               showDialog(
                 context: context,
-                builder: (context) => AlertDialog(
+                builder: (dialogContext) => AlertDialog(
                   title: Text(l10n.clearLogs),
                   content: Text(l10n.clearLogsConfirm),
                   actions: [
                     TextButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: () => Navigator.pop(dialogContext),
                       child: Text(l10n.cancel),
                     ),
                     TextButton(
                       onPressed: () {
-                        final logService = Provider.of<LogService>(context, listen: false);
-                        logService.clearLogs();
-                        Navigator.pop(context);
+                        Navigator.pop(dialogContext); // Close dialog first
+                        // Wait for next frame to ensure dialog is fully dismissed
+                        SchedulerBinding.instance.addPostFrameCallback((_) {
+                          // Use the logService from Consumer scope - clears immediately
+                          logService.clearLogs();
+                        });
                       },
                       child: Text(l10n.clear),
                     ),

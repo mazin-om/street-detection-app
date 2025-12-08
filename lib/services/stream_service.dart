@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:street_detection/l10n/app_localizations.dart';
 import 'log_service.dart';
+import 'settings_service.dart';
 
 class StreamService extends ChangeNotifier {
   CameraController? _cameraController;
@@ -15,13 +16,27 @@ class StreamService extends ChangeNotifier {
   Timer? _streamTimer;
   Timer? _healthCheckTimer; // Periodic health check
   bool _isCapturing = false; // Track if a capture is in progress
+  SettingsService? _settingsService;
   
-  // Backend URL - change this to your backend endpoint
-  // For simulator: http://localhost:8000/api/stream
-  // For physical device: http://YOUR_MAC_IP:8000/api/stream
-  static const String backendUrl = 'http://192.168.10.194:8000/api/stream';
-  static const String healthUrl = 'http://192.168.10.194:8000/api/health';
   static const int maxConsecutiveFailures = 5; // Mark disconnected after 5 consecutive failures
+
+  // Backend URLs - now configurable via SettingsService
+  String get backendUrl => _settingsService?.backendStreamUrl ?? 'http://192.168.10.194:8000/api/stream';
+  String get healthUrl => _settingsService?.backendHealthUrl ?? 'http://192.168.10.194:8000/api/health';
+
+  void setSettingsService(SettingsService settingsService) {
+    if (_settingsService != null) {
+      _settingsService!.removeListener(_onSettingsChanged);
+    }
+    _settingsService = settingsService;
+    // Listen to settings changes and update connection if needed
+    _settingsService!.addListener(_onSettingsChanged);
+  }
+
+  void _onSettingsChanged() {
+    // If streaming, restart to use new URL
+    notifyListeners();
+  }
   
   CameraController? get cameraController => _cameraController;
   bool get isStreaming => _isStreaming;
@@ -276,6 +291,9 @@ class StreamService extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (_settingsService != null) {
+      _settingsService!.removeListener(_onSettingsChanged);
+    }
     _streamTimer?.cancel();
     _healthCheckTimer?.cancel();
     _cameraController?.dispose();

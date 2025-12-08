@@ -151,4 +151,53 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cameraCaptureFailed => 'Failed to capture frame';
+
+  @override
+  String get settings => 'Settings';
+
+  @override
+  String get settingsDescription =>
+      'Configure backend server and app preferences';
+
+  @override
+  String get backendSettings => 'Backend Server';
+
+  @override
+  String get backendUrl => 'Backend URL';
+
+  @override
+  String get backendUrlDescription =>
+      'Enter the IP address or hostname of your backend server';
+
+  @override
+  String get backendUrlHint => 'Example: http://192.168.1.100:8000';
+
+  @override
+  String get save => 'Save';
+
+  @override
+  String get reset => 'Reset';
+
+  @override
+  String get invalidUrl =>
+      'Please enter a valid URL (must start with http:// or https://)';
+
+  @override
+  String get settingsSaved => 'Settings saved successfully';
+
+  @override
+  String get saveFailed => 'Failed to save settings';
+
+  @override
+  String get resetToDefault => 'Reset to default';
+
+  @override
+  String get backendUrlUpdated => 'Backend URL updated';
+
+  @override
+  String get important => 'Important';
+
+  @override
+  String get backendUrlInfo =>
+      'Make sure your iPhone and backend computer are on the same Wi-Fi network. If your computer\'s IP address changes, update it here.';
 }

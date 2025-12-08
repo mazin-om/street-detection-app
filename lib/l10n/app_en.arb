@@ -193,5 +193,65 @@
   "cameraCaptureFailed": "Failed to capture frame",
   "@cameraCaptureFailed": {
     "description": "Error when camera frame capture fails"
+  },
+  "settings": "Settings",
+  "@settings": {
+    "description": "Settings page title"
+  },
+  "settingsDescription": "Configure backend server and app preferences",
+  "@settingsDescription": {
+    "description": "Description for settings card"
+  },
+  "backendSettings": "Backend Server",
+  "@backendSettings": {
+    "description": "Backend settings section title"
+  },
+  "backendUrl": "Backend URL",
+  "@backendUrl": {
+    "description": "Backend URL input label"
+  },
+  "backendUrlDescription": "Enter the IP address or hostname of your backend server",
+  "@backendUrlDescription": {
+    "description": "Description for backend URL field"
+  },
+  "backendUrlHint": "Example: http://192.168.1.100:8000",
+  "@backendUrlHint": {
+    "description": "Hint text for backend URL field"
+  },
+  "save": "Save",
+  "@save": {
+    "description": "Save button"
+  },
+  "reset": "Reset",
+  "@reset": {
+    "description": "Reset button"
+  },
+  "invalidUrl": "Please enter a valid URL (must start with http:// or https://)",
+  "@invalidUrl": {
+    "description": "Error message for invalid URL"
+  },
+  "settingsSaved": "Settings saved successfully",
+  "@settingsSaved": {
+    "description": "Success message when settings are saved"
+  },
+  "saveFailed": "Failed to save settings",
+  "@saveFailed": {
+    "description": "Error message when save fails"
+  },
+  "resetToDefault": "Reset to default",
+  "@resetToDefault": {
+    "description": "Reset to default message"
+  },
+  "backendUrlUpdated": "Backend URL updated",
+  "@backendUrlUpdated": {
+    "description": "Log message when backend URL is updated"
+  },
+  "important": "Important",
+  "@important": {
+    "description": "Important info label"
+  },
+  "backendUrlInfo": "Make sure your iPhone and backend computer are on the same Wi-Fi network. If your computer's IP address changes, update it here.",
+  "@backendUrlInfo": {
+    "description": "Information about backend URL configuration"
   }
 }

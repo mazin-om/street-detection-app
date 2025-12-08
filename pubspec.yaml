@@ -25,6 +25,9 @@ dependencies:
   # State management
   provider: ^6.1.1
   
+  # Storage
+  shared_preferences: ^2.2.2
+  
   # UI
   cupertino_icons: ^1.0.6
 

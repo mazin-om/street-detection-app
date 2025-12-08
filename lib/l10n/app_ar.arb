@@ -45,5 +45,20 @@
   "clear": "مسح",
   "backendNotReady": "قد لا يكون الخادم الخلفي جاهزًا. بدء التشغيل على أي حال...",
   "connectionLost": "فُقد الاتصال. تحقق من خادم الخلفية.",
-  "cameraCaptureFailed": "فشل التقاط الإطار"
+  "cameraCaptureFailed": "فشل التقاط الإطار",
+  "settings": "الإعدادات",
+  "settingsDescription": "تكوين خادم الخلفية وتفضيلات التطبيق",
+  "backendSettings": "خادم الخلفية",
+  "backendUrl": "رابط الخادم الخلفي",
+  "backendUrlDescription": "أدخل عنوان IP أو اسم المضيف لخادم الخلفية الخاص بك",
+  "backendUrlHint": "مثال: http://192.168.1.100:8000",
+  "save": "حفظ",
+  "reset": "إعادة تعيين",
+  "invalidUrl": "الرجاء إدخال رابط صحيح (يجب أن يبدأ بـ http:// أو https://)",
+  "settingsSaved": "تم حفظ الإعدادات بنجاح",
+  "saveFailed": "فشل حفظ الإعدادات",
+  "resetToDefault": "إعادة التعيين إلى الافتراضي",
+  "backendUrlUpdated": "تم تحديث رابط الخادم الخلفي",
+  "important": "مهم",
+  "backendUrlInfo": "تأكد من أن iPhone وجهاز الخادم الخلفي على نفس شبكة Wi-Fi. إذا تغير عنوان IP للكمبيوتر، قم بتحديثه هنا."
 }

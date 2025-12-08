@@ -151,4 +151,52 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cameraCaptureFailed => 'فشل التقاط الإطار';
+
+  @override
+  String get settings => 'الإعدادات';
+
+  @override
+  String get settingsDescription => 'تكوين خادم الخلفية وتفضيلات التطبيق';
+
+  @override
+  String get backendSettings => 'خادم الخلفية';
+
+  @override
+  String get backendUrl => 'رابط الخادم الخلفي';
+
+  @override
+  String get backendUrlDescription =>
+      'أدخل عنوان IP أو اسم المضيف لخادم الخلفية الخاص بك';
+
+  @override
+  String get backendUrlHint => 'مثال: http://192.168.1.100:8000';
+
+  @override
+  String get save => 'حفظ';
+
+  @override
+  String get reset => 'إعادة تعيين';
+
+  @override
+  String get invalidUrl =>
+      'الرجاء إدخال رابط صحيح (يجب أن يبدأ بـ http:// أو https://)';
+
+  @override
+  String get settingsSaved => 'تم حفظ الإعدادات بنجاح';
+
+  @override
+  String get saveFailed => 'فشل حفظ الإعدادات';
+
+  @override
+  String get resetToDefault => 'إعادة التعيين إلى الافتراضي';
+
+  @override
+  String get backendUrlUpdated => 'تم تحديث رابط الخادم الخلفي';
+
+  @override
+  String get important => 'مهم';
+
+  @override
+  String get backendUrlInfo =>
+      'تأكد من أن iPhone وجهاز الخادم الخلفي على نفس شبكة Wi-Fi. إذا تغير عنوان IP للكمبيوتر، قم بتحديثه هنا.';
 }

@@ -7,6 +7,7 @@ import 'package:street_detection/l10n/app_localizations.dart';
 import 'services/language_service.dart';
 import 'services/log_service.dart';
 import 'services/stream_service.dart';
+import 'services/settings_service.dart';
 import 'pages/dashboard_page.dart';
 
 void main() {
@@ -73,7 +74,15 @@ void main() {
           providers: [
             ChangeNotifierProvider(create: (_) => LanguageService()),
             ChangeNotifierProvider(create: (_) => LogService()),
-            ChangeNotifierProvider(create: (_) => StreamService()),
+            ChangeNotifierProvider(create: (_) => SettingsService()),
+            ChangeNotifierProxyProvider<SettingsService, StreamService>(
+              create: (_) => StreamService(),
+              update: (_, settingsService, streamService) {
+                streamService ??= StreamService();
+                streamService.setSettingsService(settingsService);
+                return streamService;
+              },
+            ),
           ],
           child: const StreetDetectionApp(),
         ),

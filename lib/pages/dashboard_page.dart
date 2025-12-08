@@ -6,6 +6,7 @@ import '../services/language_service.dart';
 import '../services/log_service.dart';
 import 'stream_page.dart';
 import 'logs_page.dart';
+import 'settings_page.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -134,6 +135,44 @@ class _DashboardPageState extends State<DashboardPage> {
                             const SizedBox(height: 8),
                             Text(
                               l10n.logsDescription,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.arrow_forward_ios),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Card(
+              elevation: 4,
+              child: InkWell(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => const SettingsPage()),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.settings, size: 48, color: Colors.orange),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l10n.settings,
+                              style: Theme.of(context).textTheme.headlineSmall,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              l10n.settingsDescription,
                               style: Theme.of(context).textTheme.bodyMedium,
                             ),
                           ],

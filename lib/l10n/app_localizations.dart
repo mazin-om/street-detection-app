@@ -373,6 +373,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Failed to capture frame'**
   String get cameraCaptureFailed;
+
+  /// Settings page title
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settings;
+
+  /// Description for settings card
+  ///
+  /// In en, this message translates to:
+  /// **'Configure backend server and app preferences'**
+  String get settingsDescription;
+
+  /// Backend settings section title
+  ///
+  /// In en, this message translates to:
+  /// **'Backend Server'**
+  String get backendSettings;
+
+  /// Backend URL input label
+  ///
+  /// In en, this message translates to:
+  /// **'Backend URL'**
+  String get backendUrl;
+
+  /// Description for backend URL field
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the IP address or hostname of your backend server'**
+  String get backendUrlDescription;
+
+  /// Hint text for backend URL field
+  ///
+  /// In en, this message translates to:
+  /// **'Example: http://192.168.1.100:8000'**
+  String get backendUrlHint;
+
+  /// Save button
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get save;
+
+  /// Reset button
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get reset;
+
+  /// Error message for invalid URL
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter a valid URL (must start with http:// or https://)'**
+  String get invalidUrl;
+
+  /// Success message when settings are saved
+  ///
+  /// In en, this message translates to:
+  /// **'Settings saved successfully'**
+  String get settingsSaved;
+
+  /// Error message when save fails
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to save settings'**
+  String get saveFailed;
+
+  /// Reset to default message
+  ///
+  /// In en, this message translates to:
+  /// **'Reset to default'**
+  String get resetToDefault;
+
+  /// Log message when backend URL is updated
+  ///
+  /// In en, this message translates to:
+  /// **'Backend URL updated'**
+  String get backendUrlUpdated;
+
+  /// Important info label
+  ///
+  /// In en, this message translates to:
+  /// **'Important'**
+  String get important;
+
+  /// Information about backend URL configuration
+  ///
+  /// In en, this message translates to:
+  /// **'Make sure your iPhone and backend computer are on the same Wi-Fi network. If your computer\'s IP address changes, update it here.'**
+  String get backendUrlInfo;
 }
 
 class _AppLocalizationsDelegate
