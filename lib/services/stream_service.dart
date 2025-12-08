@@ -19,8 +19,8 @@ class StreamService extends ChangeNotifier {
   // Backend URL - change this to your backend endpoint
   // For simulator: http://localhost:8000/api/stream
   // For physical device: http://YOUR_MAC_IP:8000/api/stream
-  static const String backendUrl = 'http://192.168.10.144:8000/api/stream';
-  static const String healthUrl = 'http://192.168.10.144:8000/api/health';
+  static const String backendUrl = 'http://192.168.10.194:8000/api/stream';
+  static const String healthUrl = 'http://192.168.10.194:8000/api/health';
   static const int maxConsecutiveFailures = 5; // Mark disconnected after 5 consecutive failures
   
   CameraController? get cameraController => _cameraController;
