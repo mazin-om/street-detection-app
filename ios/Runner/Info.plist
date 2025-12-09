@@ -50,6 +50,14 @@
 	<string>This app needs camera access to capture video for street sign detection</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>This app needs microphone access for video recording</string>
+	<!-- Location Permission -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>This app needs location access to estimate GPS coordinates of detected signs</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>This app needs location access to estimate GPS coordinates of detected signs</string>
+	<!-- Motion Permission (for device orientation) -->
+	<key>NSMotionUsageDescription</key>
+	<string>This app needs motion access to track device orientation for accurate GPS calculations</string>
 	<!-- Network Security (for localhost and local network testing) -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
@@ -62,7 +70,7 @@
 				<key>NSExceptionAllowsInsecureHTTPLoads</key>
 				<true/>
 			</dict>
-			<key>192.168.10.144</key>
+			<key>192.168.10.194</key>
 			<dict>
 				<key>NSExceptionAllowsInsecureHTTPLoads</key>
 				<true/>

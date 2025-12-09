@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 from datetime import datetime
 import logging
+from coordinate_calculator import calculate_sign_gps
 
 # Try to import torch for GPU support (optional)
 try:
@@ -105,11 +106,27 @@ def receive_frame():
         stats['last_frame_time'] = datetime.now().isoformat()
         stats['total_bytes'] += len(frame_data)
         
+        # Extract metadata
+        gps_data = data.get('gps')
+        orientation_data = data.get('orientation')
+        camera_calibration = data.get('camera_calibration', {})
+        lidar_depth = data.get('lidar_depth')
+        image_width = data.get('image_width', frame.shape[1])
+        image_height = data.get('image_height', frame.shape[0])
+        
         # Process frame with GPU using CUDA
         import time
         start_time = time.time()
         
-        detections = process_frame_with_gpu(frame)
+        detections = process_frame_with_gpu(
+            frame,
+            gps_data=gps_data,
+            orientation_data=orientation_data,
+            camera_calibration=camera_calibration,
+            lidar_depth=lidar_depth,
+            image_width=image_width,
+            image_height=image_height
+        )
         
         processing_time = (time.time() - start_time) * 1000  # Convert to ms
         stats['processing_time_ms'].append(processing_time)
@@ -140,16 +157,32 @@ def receive_frame():
         logger.error(f"Error processing frame: {str(e)}")
         return jsonify({'error': str(e)}), 500
 
-def process_frame_with_gpu(frame):
+def process_frame_with_gpu(
+    frame,
+    gps_data=None,
+    orientation_data=None,
+    camera_calibration=None,
+    lidar_depth=None,
+    image_width=None,
+    image_height=None
+):
     """
     Process video frame using YOLO model for street asset detection.
+    Calculates GPS coordinates for each detection if metadata is available.
     
     Args:
         frame: OpenCV image (numpy array) in BGR format
+        gps_data: Dict with latitude, longitude, altitude
+        orientation_data: Dict with heading, pitch, roll
+        camera_calibration: Dict with fx, fy, cx, cy
+        lidar_depth: LiDAR depth in meters (optional)
+        image_width, image_height: Image dimensions
     
     Returns:
-        List of detections with bounding boxes, classes, and confidence scores
-        Format: [{'bbox': [x1, y1, x2, y2], 'class': str, 'confidence': float}, ...]
+        List of detections with bounding boxes, classes, confidence, and GPS coordinates
+        Format: [{'bbox': [x1, y1, x2, y2], 'class': str, 'confidence': float, 
+                 'gps_latitude': float, 'gps_longitude': float, 'gps_altitude': float, 
+                 'depth': float}, ...]
     """
     try:
         if yolo_model is None:
@@ -165,6 +198,22 @@ def process_frame_with_gpu(frame):
         results = yolo_model(frame_rgb, conf=0.25, verbose=False)
         
         detections = []
+        
+        # Get image dimensions
+        frame_height, frame_width = frame.shape[:2]
+        if image_width is None:
+            image_width = frame_width
+        if image_height is None:
+            image_height = frame_height
+        
+        # Check if we have enough data for GPS calculation
+        can_calculate_gps = (
+            gps_data is not None and
+            orientation_data is not None and
+            camera_calibration is not None and
+            'latitude' in gps_data and
+            'longitude' in gps_data
+        )
         
         # Parse YOLO results
         for result in results:
@@ -182,18 +231,39 @@ def process_frame_with_gpu(frame):
                     class_name = yolo_model.names[class_id] if hasattr(yolo_model, 'names') else f"class_{class_id}"
                     
                     # Convert to relative coordinates (0-1) for Flutter overlay
-                    frame_height, frame_width = frame.shape[:2]
+                    bbox_normalized = [
+                        float(x1 / frame_width),   # x1 normalized
+                        float(y1 / frame_height), # y1 normalized
+                        float(x2 / frame_width),   # x2 normalized
+                        float(y2 / frame_height)   # y2 normalized
+                    ]
+                    
                     detection = {
-                        'bbox': [
-                            float(x1 / frame_width),   # x1 normalized
-                            float(y1 / frame_height), # y1 normalized
-                            float(x2 / frame_width),   # x2 normalized
-                            float(y2 / frame_height)   # y2 normalized
-                        ],
+                        'bbox': bbox_normalized,
                         'class': class_name,
                         'class_id': class_id,
                         'confidence': round(confidence, 3)
                     }
+                    
+                    # Calculate GPS coordinates if we have the required data
+                    if can_calculate_gps:
+                        try:
+                            gps_result = calculate_sign_gps(
+                                bbox_normalized=bbox_normalized,
+                                image_width=image_width,
+                                image_height=image_height,
+                                camera_calibration=camera_calibration,
+                                device_gps=gps_data,
+                                device_orientation=orientation_data,
+                                depth=lidar_depth,
+                                default_depth=50.0  # Default 50m if no depth available
+                            )
+                            
+                            if gps_result:
+                                detection.update(gps_result)
+                        except Exception as e:
+                            logger.warning(f"Failed to calculate GPS for detection: {str(e)}")
+                    
                     detections.append(detection)
         
         return detections

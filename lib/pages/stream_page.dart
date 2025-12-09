@@ -4,6 +4,9 @@ import 'package:provider/provider.dart';
 import 'package:camera/camera.dart';
 import '../services/stream_service.dart';
 import '../services/log_service.dart';
+import '../services/location_service.dart';
+import '../services/sensor_service.dart';
+import '../services/lidar_service.dart';
 
 class StreamPage extends StatefulWidget {
   const StreamPage({super.key});
@@ -63,7 +66,40 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
   Future<void> _initializeCamera() async {
     final streamService = Provider.of<StreamService>(context, listen: false);
     final logService = Provider.of<LogService>(context, listen: false);
+    final locationService = Provider.of<LocationService>(context, listen: false);
+    final sensorService = Provider.of<SensorService>(context, listen: false);
+    final lidarService = Provider.of<LidarService>(context, listen: false);
     final l10n = AppLocalizations.of(context);
+    
+    // Initialize location service
+    await locationService.initialize();
+    if (locationService.isInitialized) {
+      await locationService.startListening();
+      logService.addInfo('Location service started');
+    } else {
+      logService.addWarning('Location service not available');
+    }
+    
+    // Initialize sensor service
+    await sensorService.startListening();
+    if (sensorService.isListening) {
+      logService.addInfo('Sensor service started');
+    } else {
+      logService.addWarning('Sensor service not available');
+    }
+    
+    // Initialize LiDAR service
+    final lidarAvailable = await lidarService.isLidarAvailable();
+    if (lidarAvailable) {
+      final started = await lidarService.startSession();
+      if (started) {
+        logService.addInfo('LiDAR service started');
+      } else {
+        logService.addWarning('LiDAR service failed to start');
+      }
+    } else {
+      logService.addInfo('LiDAR not available on this device');
+    }
     
     await streamService.initializeCamera(logService, l10n);
     
@@ -83,10 +119,17 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     final streamService = Provider.of<StreamService>(context, listen: false);
     final logService = Provider.of<LogService>(context, listen: false);
-    // Don't access context in dispose - use a default message or null
+    final locationService = Provider.of<LocationService>(context, listen: false);
+    final sensorService = Provider.of<SensorService>(context, listen: false);
+    final lidarService = Provider.of<LidarService>(context, listen: false);
+    
+    // Stop services
     streamService.stopStreaming(logService, null);
-    // Stop health checking when leaving the page
     streamService.stopHealthCheck();
+    locationService.stopListening();
+    sensorService.stopListening();
+    lidarService.stopSession();
+    
     super.dispose();
   }
 

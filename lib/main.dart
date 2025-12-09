@@ -8,6 +8,9 @@ import 'services/language_service.dart';
 import 'services/log_service.dart';
 import 'services/stream_service.dart';
 import 'services/settings_service.dart';
+import 'services/location_service.dart';
+import 'services/sensor_service.dart';
+import 'services/lidar_service.dart';
 import 'pages/dashboard_page.dart';
 
 void main() {
@@ -77,11 +80,21 @@ void main() {
             ChangeNotifierProvider(create: (_) => LanguageService()),
             ChangeNotifierProvider(create: (_) => LogService()),
             ChangeNotifierProvider(create: (_) => SettingsService()),
+            ChangeNotifierProvider(create: (_) => LocationService()),
+            ChangeNotifierProvider(create: (_) => SensorService()),
+            Provider(create: (_) => LidarService()),
             ChangeNotifierProxyProvider<SettingsService, StreamService>(
               create: (_) => StreamService(),
-              update: (_, settingsService, streamService) {
+              update: (context, settingsService, streamService) {
                 streamService ??= StreamService();
                 streamService.setSettingsService(settingsService);
+                // Get location, sensor, and LiDAR services from context
+                final locationService = Provider.of<LocationService>(context, listen: false);
+                final sensorService = Provider.of<SensorService>(context, listen: false);
+                final lidarService = Provider.of<LidarService>(context, listen: false);
+                streamService.setLocationService(locationService);
+                streamService.setSensorService(sensorService);
+                streamService.setLidarService(lidarService);
                 return streamService;
               },
             ),

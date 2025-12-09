@@ -8,6 +8,12 @@ import Flutter
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     GeneratedPluginRegistrant.register(with: self)
+    
+    // Register LiDAR channel
+    if let controller = window?.rootViewController as? FlutterViewController {
+      LidarChannel.register(with: controller.engine!.registrar(forPlugin: "LidarChannel")!)
+    }
+    
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 }

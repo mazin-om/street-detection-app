@@ -6,19 +6,31 @@ import 'package:http/http.dart' as http;
 import 'package:street_detection/l10n/app_localizations.dart';
 import 'log_service.dart';
 import 'settings_service.dart';
+import 'location_service.dart';
+import 'sensor_service.dart';
+import 'calibration_service.dart';
+import 'lidar_service.dart';
 
-/// Detection result from YOLO model
+/// Detection result from YOLO model with GPS coordinates
 class Detection {
   final List<double> bbox; // [x1, y1, x2, y2] normalized (0-1)
   final String className;
   final int classId;
   final double confidence;
+  final double? gpsLatitude; // GPS latitude of detected sign
+  final double? gpsLongitude; // GPS longitude of detected sign
+  final double? gpsAltitude; // GPS altitude of detected sign
+  final double? depth; // Depth in meters from LiDAR
 
   Detection({
     required this.bbox,
     required this.className,
     required this.classId,
     required this.confidence,
+    this.gpsLatitude,
+    this.gpsLongitude,
+    this.gpsAltitude,
+    this.depth,
   });
 
   factory Detection.fromJson(Map<String, dynamic> json) {
@@ -27,6 +39,10 @@ class Detection {
       className: json['class'] as String,
       classId: json['class_id'] as int,
       confidence: (json['confidence'] as num).toDouble(),
+      gpsLatitude: json['gps_latitude'] != null ? (json['gps_latitude'] as num).toDouble() : null,
+      gpsLongitude: json['gps_longitude'] != null ? (json['gps_longitude'] as num).toDouble() : null,
+      gpsAltitude: json['gps_altitude'] != null ? (json['gps_altitude'] as num).toDouble() : null,
+      depth: json['depth'] != null ? (json['depth'] as num).toDouble() : null,
     );
   }
 }
@@ -41,6 +57,9 @@ class StreamService extends ChangeNotifier {
   Timer? _healthCheckTimer; // Periodic health check
   bool _isCapturing = false; // Track if a capture is in progress
   SettingsService? _settingsService;
+  LocationService? _locationService;
+  SensorService? _sensorService;
+  LidarService? _lidarService;
   List<Detection> _latestDetections = []; // Latest detection results
   
   static const int maxConsecutiveFailures = 5; // Mark disconnected after 5 consecutive failures
@@ -69,6 +88,18 @@ class StreamService extends ChangeNotifier {
     _settingsService = settingsService;
     // Listen to settings changes and update connection if needed
     _settingsService!.addListener(_onSettingsChanged);
+  }
+
+  void setLocationService(LocationService locationService) {
+    _locationService = locationService;
+  }
+
+  void setSensorService(SensorService sensorService) {
+    _sensorService = sensorService;
+  }
+
+  void setLidarService(LidarService lidarService) {
+    _lidarService = lidarService;
   }
 
   void _onSettingsChanged() {
@@ -247,6 +278,50 @@ class StreamService extends ChangeNotifier {
       // Convert image to base64 for sending
       final base64Image = base64Encode(imageBytes);
 
+      // Get GPS location
+      LocationData? locationData = _locationService?.currentLocation;
+      if (locationData == null && _locationService != null) {
+        locationData = await _locationService!.getCurrentLocation();
+      }
+
+      // Get device orientation
+      OrientationData? orientationData = _sensorService?.currentOrientation;
+
+      // Get camera calibration
+      final imageWidth = _cameraController!.value.previewSize?.height.toInt() ?? 0;
+      final imageHeight = _cameraController!.value.previewSize?.width.toInt() ?? 0;
+      final calibration = await CalibrationService.getCalibrationFor(imageWidth, imageHeight);
+
+      // Get LiDAR depth
+      double? lidarDepth = await _getLidarDepth(imageWidth, imageHeight);
+
+      // Prepare frame metadata
+      final frameMetadata = <String, dynamic>{
+        'frame': base64Image,
+        'timestamp': DateTime.now().toIso8601String(),
+        'format': 'jpeg',
+        'image_width': imageWidth,
+        'image_height': imageHeight,
+      };
+
+      // Add GPS data if available
+      if (locationData != null) {
+        frameMetadata['gps'] = locationData.toJson();
+      }
+
+      // Add orientation data if available
+      if (orientationData != null) {
+        frameMetadata['orientation'] = orientationData.toJson();
+      }
+
+      // Add camera calibration
+      frameMetadata['camera_calibration'] = calibration.toJson();
+
+      // Add LiDAR depth if available
+      if (lidarDepth != null) {
+        frameMetadata['lidar_depth'] = lidarDepth;
+      }
+
       // Send to backend with retry logic
       bool success = false;
       int retries = 2; // Try up to 3 times total
@@ -258,11 +333,7 @@ class StreamService extends ChangeNotifier {
             headers: {
               'Content-Type': 'application/json',
             },
-            body: jsonEncode({
-              'frame': base64Image,
-              'timestamp': DateTime.now().toIso8601String(),
-              'format': 'jpeg',
-            }),
+            body: jsonEncode(frameMetadata),
           ).timeout(const Duration(seconds: 5)); // Increased timeout for large images
 
           if (response.statusCode == 200) {
@@ -368,6 +439,33 @@ class StreamService extends ChangeNotifier {
     await _cameraController?.dispose();
     _cameraController = null;
     notifyListeners();
+  }
+
+  /// Get LiDAR depth for the current frame
+  /// Returns average depth or null if unavailable
+  Future<double?> _getLidarDepth(int imageWidth, int imageHeight) async {
+    if (_lidarService == null) {
+      return null;
+    }
+
+    try {
+      // Check if LiDAR is available
+      final isAvailable = await _lidarService!.isLidarAvailable();
+      if (!isAvailable) {
+        return null;
+      }
+
+      // Get depth at image center as a representative value
+      // In the future, we could get depth for each detection's bbox center
+      final centerX = imageWidth ~/ 2;
+      final centerY = imageHeight ~/ 2;
+      
+      final depth = await _lidarService!.getDepthAtPixel(centerX, centerY);
+      return depth;
+    } catch (e) {
+      debugPrint('Error getting LiDAR depth: $e');
+      return null;
+    }
   }
 
   @override
