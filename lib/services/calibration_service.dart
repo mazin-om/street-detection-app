@@ -127,4 +127,34 @@ class CalibrationService {
     
     return defaultCal;
   }
+
+  /// Get calibration from ARKit (if available)
+  /// This provides accurate camera intrinsics from ARKit
+  static Future<CameraCalibration?> getCalibrationFromARKit(
+    dynamic lidarService,
+  ) async {
+    try {
+      if (lidarService == null) return null;
+      
+      final calibrationData = await lidarService.getCameraCalibration();
+      if (calibrationData == null) return null;
+
+      final calibration = CameraCalibration(
+        fx: (calibrationData['fx'] as num).toDouble(),
+        fy: (calibrationData['fy'] as num).toDouble(),
+        cx: (calibrationData['cx'] as num).toDouble(),
+        cy: (calibrationData['cy'] as num).toDouble(),
+        imageWidth: calibrationData['imageWidth'] as int,
+        imageHeight: calibrationData['imageHeight'] as int,
+      );
+
+      // Save ARKit calibration for future use
+      await saveCalibration(calibration);
+      
+      return calibration;
+    } catch (e) {
+      debugPrint('Error getting ARKit calibration: $e');
+      return null;
+    }
+  }
 }

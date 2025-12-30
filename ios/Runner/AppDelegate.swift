@@ -9,9 +9,11 @@ import Flutter
   ) -> Bool {
     GeneratedPluginRegistrant.register(with: self)
     
-    // Register LiDAR channel
-    if let controller = window?.rootViewController as? FlutterViewController {
-      LidarChannel.register(with: controller.engine!.registrar(forPlugin: "LidarChannel")!)
+    // Register LiDAR channel for ARKit depth and camera calibration
+    // UNCOMMENT AFTER adding LidarChannel.swift to Xcode project (see ENABLE_LIDAR.md):
+    if let controller = window?.rootViewController as? FlutterViewController,
+       let registrar = controller.engine.registrar(forPlugin: "LidarChannel") {
+        LidarChannel.register(with: registrar)
     }
     
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)

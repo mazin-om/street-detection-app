@@ -232,10 +232,10 @@ def process_frame_with_gpu(
                     
                     # Convert to relative coordinates (0-1) for Flutter overlay
                     bbox_normalized = [
-                        float(x1 / frame_width),   # x1 normalized
-                        float(y1 / frame_height), # y1 normalized
-                        float(x2 / frame_width),   # x2 normalized
-                        float(y2 / frame_height)   # y2 normalized
+                            float(x1 / frame_width),   # x1 normalized
+                            float(y1 / frame_height), # y1 normalized
+                            float(x2 / frame_width),   # x2 normalized
+                            float(y2 / frame_height)   # y2 normalized
                     ]
                     
                     detection = {
@@ -248,6 +248,17 @@ def process_frame_with_gpu(
                     # Calculate GPS coordinates if we have the required data
                     if can_calculate_gps:
                         try:
+                            # Get depth for this specific detection's center pixel
+                            # If global lidar_depth provided, use it; otherwise use default
+                            detection_depth = lidar_depth
+                            
+                            # Calculate center pixel for this detection
+                            center_x_pixel = int((bbox_normalized[0] + bbox_normalized[2]) / 2.0 * image_width)
+                            center_y_pixel = int((bbox_normalized[1] + bbox_normalized[3]) / 2.0 * image_height)
+                            
+                            # Note: For per-detection depth, we'd need depth map from client
+                            # For now, use provided depth or default
+                            
                             gps_result = calculate_sign_gps(
                                 bbox_normalized=bbox_normalized,
                                 image_width=image_width,
@@ -255,12 +266,13 @@ def process_frame_with_gpu(
                                 camera_calibration=camera_calibration,
                                 device_gps=gps_data,
                                 device_orientation=orientation_data,
-                                depth=lidar_depth,
+                                depth=detection_depth,
                                 default_depth=50.0  # Default 50m if no depth available
                             )
                             
                             if gps_result:
                                 detection.update(gps_result)
+                                logger.debug(f"GPS calculated for {class_name}: lat={gps_result.get('gps_latitude'):.6f}, lon={gps_result.get('gps_longitude'):.6f}, depth={gps_result.get('depth'):.1f}m")
                         except Exception as e:
                             logger.warning(f"Failed to calculate GPS for detection: {str(e)}")
                     

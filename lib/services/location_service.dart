@@ -91,10 +91,7 @@ class LocationService extends ChangeNotifier {
 
     try {
       Position position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 0,
-        ),
+        desiredAccuracy: LocationAccuracy.high,
       );
 
       return _positionToLocationData(position);
