@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:street_detection/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import 'dart:convert';
@@ -136,37 +137,34 @@ class _SessionsPageState extends State<SessionsPage> {
                           )
                         : null,
                     children: [
-                      Container(
-                        constraints: const BoxConstraints(maxHeight: 400),
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(16.0),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _buildStatRow('Session ID', '${session.sessionId.substring(0, 8)}...${session.sessionId.substring(session.sessionId.length - 4)}', Colors.blue),
+                      Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildStatRow('Session ID', '${session.sessionId.substring(0, 8)}...${session.sessionId.substring(session.sessionId.length - 4)}', Colors.blue),
+                            const Divider(),
+                            _buildStatRow('Start Time', _formatDateTime(session.startTime), Colors.grey[700]!),
+                            if (session.endTime != null)
+                              _buildStatRow('End Time', _formatDateTime(session.endTime!), Colors.grey[700]!),
+                            _buildStatRow('Duration', session.durationString, Colors.grey[700]!),
+                            const Divider(),
+                            _buildStatRow('Frames Analyzed', '${session.framesAnalyzed}', Colors.blue),
+                            _buildStatRow('Frames Sent', '${session.framesSent}', Colors.blue),
+                            _buildStatRow('Detections Received', '${session.detectionsReceived}', Colors.orange),
+                            _buildStatRow('Detections Saved', '${session.detectionsSaved}', Colors.green),
+                            _buildStatRow('Duplicates Filtered', '${session.duplicatesFiltered}', Colors.grey),
+                            if (session.filePath != null) ...[
                               const Divider(),
-                              _buildStatRow('Start Time', _formatDateTime(session.startTime), Colors.grey[700]!),
-                              if (session.endTime != null)
-                                _buildStatRow('End Time', _formatDateTime(session.endTime!), Colors.grey[700]!),
-                              _buildStatRow('Duration', session.durationString, Colors.grey[700]!),
-                              const Divider(),
-                              _buildStatRow('Frames Analyzed', '${session.framesAnalyzed}', Colors.blue),
-                              _buildStatRow('Frames Sent', '${session.framesSent}', Colors.blue),
-                              _buildStatRow('Detections Received', '${session.detectionsReceived}', Colors.orange),
-                              _buildStatRow('Detections Saved', '${session.detectionsSaved}', Colors.green),
-                              _buildStatRow('Duplicates Filtered', '${session.duplicatesFiltered}', Colors.grey),
-                              if (session.filePath != null) ...[
-                                const Divider(),
-                                _buildStatRow('File', _getFileName(session.filePath!), Colors.grey[700]!),
-                                const SizedBox(height: 8),
-                                ElevatedButton.icon(
-                                  onPressed: () => _loadSessionData(context, session.filePath!),
-                                  icon: const Icon(Icons.visibility),
-                                  label: const Text('View Detection Data'),
-                                ),
-                              ],
+                              _buildStatRow('File', _getFileName(session.filePath!), Colors.grey[700]!),
+                              const SizedBox(height: 8),
+                              ElevatedButton.icon(
+                                onPressed: () => _loadSessionData(context, session.filePath!),
+                                icon: const Icon(Icons.visibility),
+                                label: const Text('View Detection Data'),
+                              ),
                             ],
-                          ),
+                          ],
                         ),
                       ),
                     ],
@@ -228,12 +226,18 @@ class _SessionsPageState extends State<SessionsPage> {
   Future<void> _loadSessionData(BuildContext context, String filePath) async {
     try {
       final file = File(filePath);
+      
+      // Debug: Print file path for troubleshooting
+      debugPrint('Attempting to load session file from: $filePath');
+      debugPrint('File exists: ${await file.exists()}');
+      
       if (await file.exists()) {
-        final content = await file.readAsString();
-        final data = jsonDecode(content) as Map<String, dynamic>;
-        final detections = data['detections'] as List<dynamic>? ?? [];
-        
-        if (mounted) {
+        try {
+          final content = await file.readAsString();
+          final data = jsonDecode(content) as Map<String, dynamic>;
+          final detections = data['detections'] as List<dynamic>? ?? [];
+          
+          if (mounted) {
           showDialog(
             context: context,
             builder: (context) => Dialog(
@@ -357,14 +361,27 @@ class _SessionsPageState extends State<SessionsPage> {
             ),
           );
         }
+        } catch (e) {
+          debugPrint('Error reading/parsing file: $e');
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Error reading session file: $e')),
+            );
+          }
+        }
       } else {
+        debugPrint('File does not exist at path: $filePath');
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Session file not found')),
+            SnackBar(
+              content: Text('Session file not found at:\n${_getFileName(filePath)}'),
+              duration: const Duration(seconds: 4),
+            ),
           );
         }
       }
     } catch (e) {
+      debugPrint('Error loading session data: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Error loading session data: $e')),
