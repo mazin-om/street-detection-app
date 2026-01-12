@@ -8,41 +8,26 @@ import 'log_service.dart';
 import 'settings_service.dart';
 import 'location_service.dart';
 import 'sensor_service.dart';
-import 'calibration_service.dart';
-import 'lidar_service.dart';
+import 'session_manager.dart';
+import 'detection_storage_service.dart';
 
-/// Detection result from YOLO model with GPS coordinates
+/// Detection result from backend (simplified for overlay rendering)
 class Detection {
   final List<double> bbox; // [x1, y1, x2, y2] normalized (0-1)
-  final String className;
-  final int classId;
+  final String objectType;
   final double confidence;
-  final double? gpsLatitude; // GPS latitude of detected sign
-  final double? gpsLongitude; // GPS longitude of detected sign
-  final double? gpsAltitude; // GPS altitude of detected sign
-  final double? depth; // Depth in meters from LiDAR
 
   Detection({
     required this.bbox,
-    required this.className,
-    required this.classId,
+    required this.objectType,
     required this.confidence,
-    this.gpsLatitude,
-    this.gpsLongitude,
-    this.gpsAltitude,
-    this.depth,
   });
 
   factory Detection.fromJson(Map<String, dynamic> json) {
     return Detection(
       bbox: List<double>.from(json['bbox']),
-      className: json['class'] as String,
-      classId: json['class_id'] as int,
+      objectType: json['object_type'] as String? ?? json['class'] as String? ?? 'unknown',
       confidence: (json['confidence'] as num).toDouble(),
-      gpsLatitude: json['gps_latitude'] != null ? (json['gps_latitude'] as num).toDouble() : null,
-      gpsLongitude: json['gps_longitude'] != null ? (json['gps_longitude'] as num).toDouble() : null,
-      gpsAltitude: json['gps_altitude'] != null ? (json['gps_altitude'] as num).toDouble() : null,
-      depth: json['depth'] != null ? (json['depth'] as num).toDouble() : null,
     );
   }
 }
@@ -51,34 +36,80 @@ class StreamService extends ChangeNotifier {
   CameraController? _cameraController;
   bool _isStreaming = false;
   bool _isConnected = false;
-  int _framesSent = 0;
+  int _framesAnalyzed = 0; // Total frames processed
+  int _framesSent = 0; // Frames actually sent to backend
+  int _detectionsReceived = 0; // Total detections received
   int _consecutiveFailures = 0;
   Timer? _streamTimer;
-  Timer? _healthCheckTimer; // Periodic health check
-  bool _isCapturing = false; // Track if a capture is in progress
+  Timer? _healthCheckTimer;
+  bool _isRequestInFlight = false; // In-flight limiter
   SettingsService? _settingsService;
   LocationService? _locationService;
   SensorService? _sensorService;
-  LidarService? _lidarService;
-  List<Detection> _latestDetections = []; // Latest detection results
+  SessionManager? _sessionManager;
+  DetectionStorageService? _detectionStorage;
+  List<Detection> _latestDetections = []; // Latest detection results for overlay
   
-  static const int maxConsecutiveFailures = 5; // Mark disconnected after 5 consecutive failures
+  // Spatial offset parameters (can be set from UI)
+  double _distanceFromRoad = 2.5; // meters
+  String _side = 'right'; // 'left' or 'right'
+  String _bearingSource = 'gps'; // 'gps', 'compass', 'manual'
+  double? _manualBearing; // Manual bearing value (0-360)
+  
+  static const int maxConsecutiveFailures = 5;
+  static const int frameSkipInterval = 3; // Send every 3rd frame
 
-  // Backend URLs - now configurable via SettingsService
-  String get backendUrl {
+  // Backend URLs
+  String get inferUrl {
     if (_settingsService != null && !_settingsService!.isLoading) {
-      return _settingsService!.backendStreamUrl;
+      final baseUrl = _settingsService!.backendUrl;
+      return '$baseUrl/infer';
     }
-    // Fallback to default if settings not ready yet
-    return 'http://192.168.10.194:8000/api/stream';
+    return 'http://192.168.10.194:8000/infer';
   }
   
   String get healthUrl {
     if (_settingsService != null && !_settingsService!.isLoading) {
       return _settingsService!.backendHealthUrl;
     }
-    // Fallback to default if settings not ready yet
     return 'http://192.168.10.194:8000/api/health';
+  }
+
+  // Getters
+  CameraController? get cameraController => _cameraController;
+  bool get isStreaming => _isStreaming;
+  bool get isConnected => _isConnected;
+  int get framesAnalyzed => _framesAnalyzed;
+  int get framesSent => _framesSent;
+  int get detectionsReceived => _detectionsReceived;
+  List<Detection> get latestDetections => _latestDetections;
+  
+  // Spatial offset getters/setters
+  double get distanceFromRoad => _distanceFromRoad;
+  String get side => _side;
+  String get bearingSource => _bearingSource;
+  double? get manualBearing => _manualBearing;
+  
+  void setDistanceFromRoad(double value) {
+    _distanceFromRoad = value;
+    notifyListeners();
+  }
+  
+  void setSide(String value) {
+    if (value == 'left' || value == 'right') {
+      _side = value;
+      notifyListeners();
+    }
+  }
+  
+  void setBearingSource(String value) {
+    _bearingSource = value;
+    notifyListeners();
+  }
+  
+  void setManualBearing(double? value) {
+    _manualBearing = value;
+    notifyListeners();
   }
 
   void setSettingsService(SettingsService settingsService) {
@@ -86,7 +117,6 @@ class StreamService extends ChangeNotifier {
       _settingsService!.removeListener(_onSettingsChanged);
     }
     _settingsService = settingsService;
-    // Listen to settings changes and update connection if needed
     _settingsService!.addListener(_onSettingsChanged);
   }
 
@@ -98,20 +128,17 @@ class StreamService extends ChangeNotifier {
     _sensorService = sensorService;
   }
 
-  void setLidarService(LidarService lidarService) {
-    _lidarService = lidarService;
+  void setSessionManager(SessionManager sessionManager) {
+    _sessionManager = sessionManager;
+  }
+
+  void setDetectionStorage(DetectionStorageService detectionStorage) {
+    _detectionStorage = detectionStorage;
   }
 
   void _onSettingsChanged() {
-    // If streaming, restart to use new URL
     notifyListeners();
   }
-  
-  CameraController? get cameraController => _cameraController;
-  bool get isStreaming => _isStreaming;
-  bool get isConnected => _isConnected;
-  int get framesSent => _framesSent;
-  List<Detection> get latestDetections => _latestDetections;
 
   Future<void> initializeCamera(LogService logService, AppLocalizations? l10n) async {
     try {
@@ -133,15 +160,12 @@ class StreamService extends ChangeNotifier {
 
       await _cameraController!.initialize();
       
-      // Disable flash/torch to prevent constant flashing
       try {
         await _cameraController!.setFlashMode(FlashMode.off);
       } catch (e) {
-        // Flash mode not supported, ignore
         debugPrint('Flash mode not supported: $e');
       }
       
-      // Verify initialization succeeded
       if (_cameraController!.value.isInitialized) {
         logService.addSuccess(l10n?.cameraConfigured ?? 'Camera initialized successfully');
       } else {
@@ -151,21 +175,16 @@ class StreamService extends ChangeNotifier {
       }
       notifyListeners();
     } catch (e, stackTrace) {
-      // Dispose controller if initialization failed
       try {
         await _cameraController?.dispose();
         _cameraController = null;
-      } catch (_) {
-        // Ignore dispose errors
-      }
+      } catch (_) {}
       
-      // Check if error is about no cameras available
       final errorString = e.toString().toLowerCase();
       if (errorString.contains('camera') && (errorString.contains('not available') || errorString.contains('no cameras'))) {
         final errorMsg = l10n?.cameraNotAvailableSimulator ?? 'No cameras available. Use a physical device for camera testing.';
         logService.addError(errorMsg);
       } else {
-        // Log the error but don't crash - show user-friendly message
         final errorMsg = '${l10n?.cameraInitFailed ?? 'Failed to initialize camera'}: ${e.toString().split('\n').first}';
         logService.addError(errorMsg);
       }
@@ -173,14 +192,11 @@ class StreamService extends ChangeNotifier {
     }
   }
 
-  /// Start continuous health checking (runs regardless of streaming status)
   void startHealthCheck(LogService logService, AppLocalizations? l10n) {
-    // Only start if not already running
     if (_healthCheckTimer != null && _healthCheckTimer!.isActive) {
       return;
     }
     
-    // Initial health check
     _checkBackendHealth(logService, l10n).then((healthOk) {
       if (healthOk != _isConnected) {
         _isConnected = healthOk;
@@ -191,7 +207,6 @@ class StreamService extends ChangeNotifier {
       }
     });
     
-    // Periodic health check - runs continuously regardless of streaming status
     _healthCheckTimer = Timer.periodic(const Duration(seconds: 3), (timer) async {
       final healthOk = await _checkBackendHealth(logService, l10n);
       if (healthOk != _isConnected) {
@@ -218,29 +233,32 @@ class StreamService extends ChangeNotifier {
       return;
     }
 
+    // Check if session is active
+    if (_sessionManager == null || !_sessionManager!.isSessionActive) {
+      logService.addError('Session not active. Please start a session first.');
+      return;
+    }
+
     try {
       logService.addInfo(l10n?.startingStream ?? 'Starting video stream...');
       
-      // Check backend health before starting
       final healthOk = await _checkBackendHealth(logService, l10n);
       if (!healthOk) {
         logService.addWarning(l10n?.backendNotReady ?? 'Backend server may not be ready. Starting anyway...');
       }
       
       _isStreaming = true;
+      _framesAnalyzed = 0;
       _framesSent = 0;
+      _detectionsReceived = 0;
       _consecutiveFailures = 0;
       _isConnected = healthOk;
       notifyListeners();
 
-      // Send frames periodically - start at 2 fps (500ms) to avoid camera conflicts
-      // Frame rate will adapt based on connection quality
-      _streamTimer = Timer.periodic(const Duration(milliseconds: 500), (timer) {
-        _sendFrame(logService, l10n);
+      // Send frames periodically - check every frame but only send every 3rd
+      _streamTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
+        _processFrame(logService, l10n);
       });
-
-      // Note: Health check is now handled separately and runs continuously
-      // No need to start it here as it should already be running
 
       logService.addSuccess(l10n?.streamingStarted ?? 'Streaming started');
     } catch (e) {
@@ -265,9 +283,6 @@ class StreamService extends ChangeNotifier {
     _streamTimer?.cancel();
     _streamTimer = null;
     
-    // Note: Don't stop health check timer here - it should run continuously
-    // to show connection status even when not streaming
-    
     if (_isStreaming) {
       _isStreaming = false;
       logService.addInfo(l10n?.streamingStopped ?? 'Streaming stopped');
@@ -275,143 +290,169 @@ class StreamService extends ChangeNotifier {
     }
   }
   
-  /// Stop health checking (call when service is disposed or page is closed)
   void stopHealthCheck() {
     _healthCheckTimer?.cancel();
     _healthCheckTimer = null;
   }
 
-  Future<void> _sendFrame(LogService logService, AppLocalizations? l10n) async {
-    // Skip if not streaming, no camera, or already capturing
-    if (!_isStreaming || _cameraController == null || _isCapturing) return;
+  Future<void> _processFrame(LogService logService, AppLocalizations? l10n) async {
+    if (!_isStreaming || _cameraController == null) return;
+    
+    // Increment frame counter
+    _framesAnalyzed++;
+    final frameNumber = _sessionManager?.incrementFrameCounter() ?? _framesAnalyzed;
+    
+    // Frame skip logic: only send every 3rd frame
+    if (frameNumber % frameSkipInterval != 0) {
+      return;
+    }
+    
+    // In-flight limiter: skip if previous request still running
+    if (_isRequestInFlight) {
+      return;
+    }
+    
+    // Get GPS location
+    LocationData? locationData = _locationService?.currentLocation;
+    if (locationData == null && _locationService != null) {
+      locationData = await _locationService!.getCurrentLocation();
+    }
+    
+    // GPS quality gating: skip if accuracy > 30m
+    if (locationData == null || locationData.accuracy > 30.0) {
+      if (locationData != null && locationData.accuracy > 30.0) {
+        debugPrint('GPS accuracy too low (${locationData.accuracy}m), skipping frame');
+      }
+      return;
+    }
+    
+    // Send frame
+    _sendFrame(frameNumber, locationData, logService, l10n);
+  }
 
-    _isCapturing = true; // Mark that we're capturing
+  Future<void> _sendFrame(
+    int frameNumber,
+    LocationData locationData,
+    LogService logService,
+    AppLocalizations? l10n,
+  ) async {
+    if (_isRequestInFlight) return;
+    
+    _isRequestInFlight = true;
 
     try {
       final image = await _cameraController!.takePicture();
       final imageBytes = await image.readAsBytes();
       
-      // Convert image to base64 for sending
-      final base64Image = base64Encode(imageBytes);
-
-      // Get GPS location
-      LocationData? locationData = _locationService?.currentLocation;
-      if (locationData == null && _locationService != null) {
-        locationData = await _locationService!.getCurrentLocation();
+      // Get bearing based on source
+      double? bearing;
+      if (_bearingSource == 'gps' && locationData.heading >= 0) {
+        bearing = locationData.heading;
+      } else if (_bearingSource == 'compass' && _sensorService?.currentOrientation != null) {
+        // Use compass heading from sensor service
+        final orientation = _sensorService!.currentOrientation!;
+        bearing = orientation.heading;
+      } else if (_bearingSource == 'manual' && _manualBearing != null) {
+        bearing = _manualBearing;
       }
 
-      // Get device orientation
-      OrientationData? orientationData = _sensorService?.currentOrientation;
-
-      // Get camera calibration - try ARKit first, then fallback to default
-      final imageWidth = _cameraController!.value.previewSize?.height.toInt() ?? 0;
-      final imageHeight = _cameraController!.value.previewSize?.width.toInt() ?? 0;
-      
-      // Try to get calibration from ARKit (most accurate)
-      CameraCalibration calibration;
-      final arkitCalibration = await CalibrationService.getCalibrationFromARKit(_lidarService);
-      if (arkitCalibration != null) {
-        calibration = arkitCalibration;
-      } else {
-        // Fallback to default calibration
-        calibration = await CalibrationService.getCalibrationFor(imageWidth, imageHeight);
-      }
-
-      // Check if LiDAR is available (for metadata)
-      final lidarAvailable = _lidarService != null && 
-          await _lidarService!.isLidarAvailable().timeout(
-            const Duration(milliseconds: 500),
-            onTimeout: () => false,
-          );
-      
-      // Note: Actual LiDAR depth will be fetched per-detection
-      // For now, we send a flag indicating LiDAR availability
-      // Depth will be retrieved for each detection's bbox center
-
-      // Prepare frame metadata
-      final frameMetadata = <String, dynamic>{
-        'frame': base64Image,
-        'timestamp': DateTime.now().toIso8601String(),
-        'format': 'jpeg',
-        'image_width': imageWidth,
-        'image_height': imageHeight,
+      // Prepare request body
+      final requestBody = {
+        'session_id': _sessionManager?.sessionId ?? 'unknown',
+        'frame_number': frameNumber,
+        'gps_lat': locationData.latitude,
+        'gps_lon': locationData.longitude,
+        'gps_accuracy': locationData.accuracy,
+        'gps_timestamp': locationData.timestamp.toIso8601String(),
       };
 
-      // Add GPS data if available
-      if (locationData != null) {
-        frameMetadata['gps'] = locationData.toJson();
-      }
+      // Create multipart request
+      final request = http.MultipartRequest('POST', Uri.parse(inferUrl));
+      request.fields.addAll({
+        'session_id': requestBody['session_id'] as String,
+        'frame_number': requestBody['frame_number'].toString(),
+        'gps_lat': requestBody['gps_lat'].toString(),
+        'gps_lon': requestBody['gps_lon'].toString(),
+        'gps_accuracy': requestBody['gps_accuracy'].toString(),
+        'gps_timestamp': requestBody['gps_timestamp'] as String,
+      });
+      
+      // Add image file
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'frame',
+          imageBytes,
+          filename: 'frame.jpg',
+        ),
+      );
 
-      // Add orientation data if available
-      if (orientationData != null) {
-        frameMetadata['orientation'] = orientationData.toJson();
-      }
-
-      // Add camera calibration
-      frameMetadata['camera_calibration'] = calibration.toJson();
-
-      // Add LiDAR availability flag
-      // Actual depth will be fetched per-detection after backend returns detections
-      frameMetadata['lidar_available'] = lidarAvailable;
-
-      // Send to backend with retry logic
+      // Send with retry logic
       bool success = false;
-      int retries = 2; // Try up to 3 times total
+      int retries = 2;
       
       for (int attempt = 0; attempt <= retries && !success; attempt++) {
         try {
-          final response = await http.post(
-            Uri.parse(backendUrl),
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: jsonEncode(frameMetadata),
-          ).timeout(const Duration(seconds: 5)); // Increased timeout for large images
+          final streamedResponse = await request.send().timeout(const Duration(seconds: 3));
+          final response = await http.Response.fromStream(streamedResponse);
 
           if (response.statusCode == 200) {
             success = true;
             _framesSent++;
             _consecutiveFailures = 0;
             
-            // Parse detection results from response
+            // Parse detection results
             try {
               final responseData = jsonDecode(response.body);
-              if (responseData['detections'] != null) {
-                final detectionsList = (responseData['detections'] as List)
+              final frameNumberResponse = responseData['frame_number'] as int?;
+              final detectionsList = responseData['detections'] as List?;
+              
+              if (detectionsList != null) {
+                _latestDetections = detectionsList
                     .map((detectionJson) => Detection.fromJson(detectionJson))
                     .toList();
                 
-                // Enhance detections with LiDAR depth if available
-                if (_lidarService != null) {
-                  await _enhanceDetectionsWithLidar(detectionsList, imageWidth, imageHeight);
-                }
+                _detectionsReceived += _latestDetections.length;
                 
-                _latestDetections = detectionsList;
+                // Store detections in DetectionStorageService
+                if (_detectionStorage != null && _sessionManager != null) {
+                  for (final detection in _latestDetections) {
+                    final accepted = _detectionStorage!.addDetection(
+                      sessionId: _sessionManager!.sessionId!,
+                      objectType: detection.objectType,
+                      confidence: detection.confidence,
+                      bbox: detection.bbox,
+                      gpsLatitude: locationData.latitude,
+                      gpsLongitude: locationData.longitude,
+                      gpsAltitude: locationData.altitude,
+                      gpsAccuracy: locationData.accuracy,
+                      gpsTimestamp: locationData.timestamp,
+                      distanceFromRoad: _distanceFromRoad,
+                      side: _side,
+                      bearing: bearing,
+                    );
+                    
+                    if (!accepted) {
+                      debugPrint('Detection filtered as duplicate');
+                    }
+                  }
+                }
               } else {
                 _latestDetections = [];
               }
             } catch (e) {
-              // If parsing fails, clear detections
               _latestDetections = [];
+              debugPrint('Error parsing detection response: $e');
             }
             
-            // Update connection status only if we were disconnected
             if (!_isConnected) {
               _isConnected = true;
               logService.addSuccess(l10n?.connected ?? 'Connected to backend');
             }
             
-            if (_framesSent % 30 == 0) {
-              // Log every 30 frames to avoid spam
-              final message = l10n?.frameSent(_framesSent) ?? 'Frame sent successfully (Total: $_framesSent)';
-              logService.addInfo(message);
-            }
             notifyListeners();
           } else {
-            // Non-200 status code - backend error
             if (attempt == retries) {
               _consecutiveFailures++;
-              // Log backend errors more frequently to help debug
               if (_consecutiveFailures % 5 == 0 || response.statusCode == 500) {
                 final message = l10n?.backendStatus(response.statusCode) ?? 'Backend returned status: ${response.statusCode}';
                 logService.addWarning(message);
@@ -419,15 +460,11 @@ class StreamService extends ChangeNotifier {
             }
           }
         } catch (e) {
-          // Network error - retry if attempts remaining
           if (attempt < retries) {
-            // Wait a bit before retry (exponential backoff)
             await Future.delayed(Duration(milliseconds: 100 * (attempt + 1)));
             continue;
           } else {
-            // All retries failed - network error
             _consecutiveFailures++;
-            // Log network errors less frequently unless it's a timeout
             final errorMsg = e.toString();
             final isTimeout = errorMsg.contains('timeout') || errorMsg.contains('TimeoutException');
             if (_consecutiveFailures % 10 == 0 || (isTimeout && _consecutiveFailures % 5 == 0)) {
@@ -440,36 +477,22 @@ class StreamService extends ChangeNotifier {
         }
       }
       
-      // Mark as disconnected only after multiple consecutive failures
       if (_consecutiveFailures >= maxConsecutiveFailures && _isConnected) {
         _isConnected = false;
         logService.addWarning(l10n?.connectionLost ?? 'Connection lost. Check backend server.');
         notifyListeners();
-      } else if (_consecutiveFailures < maxConsecutiveFailures && !success) {
-        // Not enough failures yet, but still update UI
-        notifyListeners();
       }
-
-      // Clean up the temporary image file (optional - system will clean up temp files)
-      // Note: XFile doesn't have delete() method, temp files are auto-cleaned
     } catch (e) {
-      // Error capturing frame - don't count as network failure
       final errorMsg = e.toString().toLowerCase();
       final isCameraBusy = errorMsg.contains('previous capture') || 
                           errorMsg.contains('not returned yet') ||
                           errorMsg.contains('camera exception');
       
-      if (isCameraBusy) {
-        // Camera is busy - this is expected, just skip this frame
-        // Don't log every time to avoid spam
-        // Don't increment failures - this is a camera issue, not connection issue
-      } else if (_framesSent % 30 == 0) {
+      if (!isCameraBusy && _framesSent % 30 == 0) {
         logService.addError('${l10n?.cameraCaptureFailed ?? 'Failed to capture frame'}: $e');
       }
-      // Note: We don't increment _consecutiveFailures for camera errors
-      // Connection status is maintained by periodic health checks
     } finally {
-      _isCapturing = false; // Always reset the flag
+      _isRequestInFlight = false;
     }
   }
 
@@ -478,41 +501,6 @@ class StreamService extends ChangeNotifier {
     await _cameraController?.dispose();
     _cameraController = null;
     notifyListeners();
-  }
-
-  /// Enhance detections with LiDAR depth and recalculate GPS
-  Future<void> _enhanceDetectionsWithLidar(
-    List<Detection> detections,
-    int imageWidth,
-    int imageHeight,
-  ) async {
-    if (_lidarService == null || detections.isEmpty) return;
-
-    try {
-      final isAvailable = await _lidarService!.isLidarAvailable()
-          .timeout(const Duration(milliseconds: 500), onTimeout: () => false);
-      if (!isAvailable) return;
-
-      // Get depth for each detection's bbox center
-      for (var detection in detections) {
-        if (detection.bbox.length >= 4) {
-          final centerX = ((detection.bbox[0] + detection.bbox[2]) / 2.0 * imageWidth).round();
-          final centerY = ((detection.bbox[1] + detection.bbox[3]) / 2.0 * imageHeight).round();
-          
-          final depth = await _lidarService!.getDepthAtPixel(centerX, centerY)
-              .timeout(const Duration(milliseconds: 200), onTimeout: () => null);
-          
-          if (depth != null && depth > 0) {
-            // Update detection with depth (we'll need to recalculate GPS on backend)
-            // For now, depth is stored in the detection object
-            // Note: Detection is immutable, so we'd need to create a new one
-            // This will be handled by recalculating GPS on next frame with depth
-          }
-        }
-      }
-    } catch (e) {
-      debugPrint('Error enhancing detections with LiDAR: $e');
-    }
   }
 
   @override
@@ -526,5 +514,3 @@ class StreamService extends ChangeNotifier {
     super.dispose();
   }
 }
-
-

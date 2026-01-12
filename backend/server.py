@@ -5,12 +5,11 @@ Receives video frames from the Flutter app and processes them with GPU.
 
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-import base64
 import cv2
 import numpy as np
 from datetime import datetime
 import logging
-from coordinate_calculator import calculate_sign_gps
+from werkzeug.utils import secure_filename
 
 # Try to import torch for GPU support (optional)
 try:
@@ -82,17 +81,21 @@ stats = {
     'processing_time_ms': [],
 }
 
-@app.route('/api/stream', methods=['POST'])
+@app.route('/infer', methods=['POST'])
 def receive_frame():
-    """Receive video frame from Flutter app."""
+    """Receive video frame from Flutter app (new format)."""
     try:
-        data = request.get_json()
+        # Check if request is multipart/form-data
+        if 'frame' not in request.files:
+            return jsonify({'error': 'No frame file provided'}), 400
         
-        if not data or 'frame' not in data:
-            return jsonify({'error': 'No frame data provided'}), 400
+        # Get frame file
+        frame_file = request.files['frame']
+        if frame_file.filename == '':
+            return jsonify({'error': 'No frame file selected'}), 400
         
-        # Decode base64 image
-        frame_data = base64.b64decode(data['frame'])
+        # Read image data
+        frame_data = frame_file.read()
         
         # Convert to numpy array
         nparr = np.frombuffer(frame_data, np.uint8)
@@ -101,18 +104,30 @@ def receive_frame():
         if frame is None:
             return jsonify({'error': 'Failed to decode image'}), 400
         
+        # Extract metadata from form fields
+        session_id = request.form.get('session_id', 'unknown')
+        frame_number = int(request.form.get('frame_number', 0))
+        gps_lat = float(request.form.get('gps_lat', 0))
+        gps_lon = float(request.form.get('gps_lon', 0))
+        gps_accuracy = float(request.form.get('gps_accuracy', 0))
+        gps_timestamp = request.form.get('gps_timestamp', datetime.now().isoformat())
+        
+        # Prepare GPS data dict
+        gps_data = {
+            'latitude': gps_lat,
+            'longitude': gps_lon,
+            'accuracy': gps_accuracy,
+            'timestamp': gps_timestamp,
+        }
+        
         # Update statistics
         stats['frames_received'] += 1
         stats['last_frame_time'] = datetime.now().isoformat()
         stats['total_bytes'] += len(frame_data)
         
-        # Extract metadata
-        gps_data = data.get('gps')
-        orientation_data = data.get('orientation')
-        camera_calibration = data.get('camera_calibration', {})
-        lidar_depth = data.get('lidar_depth')
-        image_width = data.get('image_width', frame.shape[1])
-        image_height = data.get('image_height', frame.shape[0])
+        # Get image dimensions
+        image_width = frame.shape[1]
+        image_height = frame.shape[0]
         
         # Process frame with GPU using CUDA
         import time
@@ -121,9 +136,6 @@ def receive_frame():
         detections = process_frame_with_gpu(
             frame,
             gps_data=gps_data,
-            orientation_data=orientation_data,
-            camera_calibration=camera_calibration,
-            lidar_depth=lidar_depth,
             image_width=image_width,
             image_height=image_height
         )
@@ -138,51 +150,41 @@ def receive_frame():
         if CUDA_AVAILABLE:
             gpu_info = f", GPU: {torch.cuda.get_device_name(0)}, GPU Memory: {torch.cuda.memory_allocated(0)/1024**2:.1f}MB"
         
-        logger.info(f"Frame {stats['frames_received']} processed: "
+        logger.info(f"Frame {frame_number} (session {session_id}) processed: "
                    f"Size: {frame.shape}, Processing: {processing_time:.2f}ms, "
                    f"Detections: {len(detections)}, Device: {'GPU' if CUDA_AVAILABLE else 'CPU'}{gpu_info}")
         
+        # New response format
         response = {
-            'status': 'success',
-            'frame_id': stats['frames_received'],
-            'timestamp': datetime.now().isoformat(),
+            'frame_number': frame_number,
             'detections': detections,
-            'processing_time_ms': round(processing_time, 2),
-            'gpu_used': CUDA_AVAILABLE,
         }
         
         return jsonify(response), 200
         
     except Exception as e:
         logger.error(f"Error processing frame: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
         return jsonify({'error': str(e)}), 500
 
 def process_frame_with_gpu(
     frame,
     gps_data=None,
-    orientation_data=None,
-    camera_calibration=None,
-    lidar_depth=None,
     image_width=None,
     image_height=None
 ):
     """
     Process video frame using YOLO model for street asset detection.
-    Calculates GPS coordinates for each detection if metadata is available.
     
     Args:
         frame: OpenCV image (numpy array) in BGR format
-        gps_data: Dict with latitude, longitude, altitude
-        orientation_data: Dict with heading, pitch, roll
-        camera_calibration: Dict with fx, fy, cx, cy
-        lidar_depth: LiDAR depth in meters (optional)
+        gps_data: Dict with latitude, longitude, accuracy, timestamp
         image_width, image_height: Image dimensions
     
     Returns:
-        List of detections with bounding boxes, classes, confidence, and GPS coordinates
-        Format: [{'bbox': [x1, y1, x2, y2], 'class': str, 'confidence': float, 
-                 'gps_latitude': float, 'gps_longitude': float, 'gps_altitude': float, 
-                 'depth': float}, ...]
+        List of detections with bounding boxes, object types, and confidence
+        Format: [{'bbox': [x1, y1, x2, y2], 'object_type': str, 'confidence': float}, ...]
     """
     try:
         if yolo_model is None:
@@ -205,15 +207,6 @@ def process_frame_with_gpu(
             image_width = frame_width
         if image_height is None:
             image_height = frame_height
-        
-        # Check if we have enough data for GPS calculation
-        can_calculate_gps = (
-            gps_data is not None and
-            orientation_data is not None and
-            camera_calibration is not None and
-            'latitude' in gps_data and
-            'longitude' in gps_data
-        )
         
         # Parse YOLO results
         for result in results:
@@ -238,43 +231,12 @@ def process_frame_with_gpu(
                             float(y2 / frame_height)   # y2 normalized
                     ]
                     
+                    # New simplified detection format
                     detection = {
                         'bbox': bbox_normalized,
-                        'class': class_name,
-                        'class_id': class_id,
+                        'object_type': class_name,
                         'confidence': round(confidence, 3)
                     }
-                    
-                    # Calculate GPS coordinates if we have the required data
-                    if can_calculate_gps:
-                        try:
-                            # Get depth for this specific detection's center pixel
-                            # If global lidar_depth provided, use it; otherwise use default
-                            detection_depth = lidar_depth
-                            
-                            # Calculate center pixel for this detection
-                            center_x_pixel = int((bbox_normalized[0] + bbox_normalized[2]) / 2.0 * image_width)
-                            center_y_pixel = int((bbox_normalized[1] + bbox_normalized[3]) / 2.0 * image_height)
-                            
-                            # Note: For per-detection depth, we'd need depth map from client
-                            # For now, use provided depth or default
-                            
-                            gps_result = calculate_sign_gps(
-                                bbox_normalized=bbox_normalized,
-                                image_width=image_width,
-                                image_height=image_height,
-                                camera_calibration=camera_calibration,
-                                device_gps=gps_data,
-                                device_orientation=orientation_data,
-                                depth=detection_depth,
-                                default_depth=50.0  # Default 50m if no depth available
-                            )
-                            
-                            if gps_result:
-                                detection.update(gps_result)
-                                logger.debug(f"GPS calculated for {class_name}: lat={gps_result.get('gps_latitude'):.6f}, lon={gps_result.get('gps_longitude'):.6f}, depth={gps_result.get('depth'):.1f}m")
-                        except Exception as e:
-                            logger.warning(f"Failed to calculate GPS for detection: {str(e)}")
                     
                     detections.append(detection)
         
@@ -350,7 +312,7 @@ if __name__ == '__main__':
     print("=" * 50)
     print("Server starting on http://localhost:8000")
     print("Endpoints:")
-    print("  - POST /api/stream - Receive video frames (YOLO processed)")
+    print("  - POST /infer      - Receive video frames (YOLO processed)")
     print("  - GET  /api/stats  - Get server statistics")
     print("  - GET  /api/health - Health check")
     print("=" * 50)

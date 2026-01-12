@@ -1,5 +1,5 @@
 name: street_detection
-description: A Flutter iOS app for street sign detection with live camera streaming
+description: A Flutter app for street sign detection with live camera streaming (iOS & Android)
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -31,6 +31,11 @@ dependencies:
   
   # Storage
   shared_preferences: ^2.2.2
+  path_provider: ^2.1.1
+  
+  # Utilities
+  uuid: ^4.2.1
+  device_info_plus: ^9.1.1
   
   # UI
   cupertino_icons: ^1.0.6

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../services/language_service.dart';
 import '../services/log_service.dart';
 import 'stream_page.dart';
+import 'sessions_page.dart';
 import 'logs_page.dart';
 import 'settings_page.dart';
 
@@ -65,12 +66,12 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
         ],
       ),
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(height: 40),
+            const SizedBox(height: 20),
             Card(
               elevation: 4,
               child: InkWell(
@@ -97,6 +98,44 @@ class _DashboardPageState extends State<DashboardPage> {
                             const SizedBox(height: 8),
                             Text(
                               l10n.streamDescription,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.arrow_forward_ios),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Card(
+              elevation: 4,
+              child: InkWell(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => const SessionsPage()),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.history, size: 48, color: Colors.purple),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Sessions',
+                              style: Theme.of(context).textTheme.headlineSmall,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'View all detection sessions and their data',
                               style: Theme.of(context).textTheme.bodyMedium,
                             ),
                           ],
@@ -184,8 +223,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 ),
               ),
             ),
-            const Spacer(),
-            const SizedBox(height: 40),
+            const SizedBox(height: 20),
           ],
         ),
       ),

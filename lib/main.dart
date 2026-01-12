@@ -10,7 +10,9 @@ import 'services/stream_service.dart';
 import 'services/settings_service.dart';
 import 'services/location_service.dart';
 import 'services/sensor_service.dart';
-import 'services/lidar_service.dart';
+import 'services/session_manager.dart';
+import 'services/detection_storage_service.dart';
+import 'services/sessions_service.dart';
 import 'pages/dashboard_page.dart';
 
 void main() {
@@ -82,19 +84,23 @@ void main() {
             ChangeNotifierProvider(create: (_) => SettingsService()),
             ChangeNotifierProvider(create: (_) => LocationService()),
             ChangeNotifierProvider(create: (_) => SensorService()),
-            Provider(create: (_) => LidarService()),
+            ChangeNotifierProvider(create: (_) => SessionManager()),
+            ChangeNotifierProvider(create: (_) => DetectionStorageService()),
+            ChangeNotifierProvider(create: (_) => SessionsService()),
             ChangeNotifierProxyProvider<SettingsService, StreamService>(
               create: (_) => StreamService(),
               update: (context, settingsService, streamService) {
                 streamService ??= StreamService();
                 streamService.setSettingsService(settingsService);
-                // Get location, sensor, and LiDAR services from context
+                // Get location, sensor, session manager, and detection storage services from context
                 final locationService = Provider.of<LocationService>(context, listen: false);
                 final sensorService = Provider.of<SensorService>(context, listen: false);
-                final lidarService = Provider.of<LidarService>(context, listen: false);
+                final sessionManager = Provider.of<SessionManager>(context, listen: false);
+                final detectionStorage = Provider.of<DetectionStorageService>(context, listen: false);
                 streamService.setLocationService(locationService);
                 streamService.setSensorService(sensorService);
-                streamService.setLidarService(lidarService);
+                streamService.setSessionManager(sessionManager);
+                streamService.setDetectionStorage(detectionStorage);
                 return streamService;
               },
             ),

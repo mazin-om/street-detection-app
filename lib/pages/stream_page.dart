@@ -6,7 +6,10 @@ import '../services/stream_service.dart';
 import '../services/log_service.dart';
 import '../services/location_service.dart';
 import '../services/sensor_service.dart';
-import '../services/lidar_service.dart';
+import '../services/session_manager.dart';
+import '../services/detection_storage_service.dart';
+import '../services/sessions_service.dart';
+import 'dart:io';
 
 class StreamPage extends StatefulWidget {
   const StreamPage({super.key});
@@ -20,21 +23,19 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
   bool _cameraError = false;
   bool _isRetrying = false;
   DateTime? _lastRetryAttempt;
-  bool _statusPanelExpanded = false; // Status panel collapsed by default
+  bool _statusPanelExpanded = false;
+  bool _offsetControlsExpanded = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // Don't access context here - wait for didChangeDependencies
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-    // When app resumes (e.g., after permission dialog closes), retry camera initialization
     if (state == AppLifecycleState.resumed && !_isInitialized && !_isRetrying) {
-      // Reset error state and retry initialization
       setState(() {
         _cameraError = false;
         _isRetrying = true;
@@ -56,7 +57,6 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
     final logService = Provider.of<LogService>(context, listen: false);
     final l10n = AppLocalizations.of(context);
     
-    // Start continuous health checking to show connection status
     streamService.startHealthCheck(logService, l10n);
     
     if (!_isInitialized && !_cameraError) {
@@ -69,16 +69,13 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
     final logService = Provider.of<LogService>(context, listen: false);
     final locationService = Provider.of<LocationService>(context, listen: false);
     final sensorService = Provider.of<SensorService>(context, listen: false);
-    final lidarService = Provider.of<LidarService>(context, listen: false);
     final l10n = AppLocalizations.of(context);
     
     try {
       logService.addInfo('Starting camera initialization...');
       
-      // Initialize camera FIRST (most important)
       await streamService.initializeCamera(logService, l10n);
       
-      // Update state immediately after camera init
       if (mounted) {
         final isInitialized = streamService.cameraController != null &&
             streamService.cameraController!.value.isInitialized;
@@ -96,10 +93,8 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
         }
       }
       
-      // Initialize other services in parallel (non-blocking)
-      // Wrap all in try-catch to prevent crashes
+      // Initialize location service
       try {
-        // Location service
         locationService.initialize().then((_) {
           if (locationService.isInitialized) {
             locationService.startListening().then((_) {
@@ -117,8 +112,8 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
         logService.addWarning('Location service init error: $e');
       }
       
+      // Initialize sensor service
       try {
-        // Sensor service
         sensorService.startListening().then((_) {
           if (sensorService.isListening) {
             logService.addInfo('Sensor service started');
@@ -130,32 +125,6 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
         });
       } catch (e) {
         logService.addWarning('Sensor service init error: $e');
-      }
-      
-      try {
-        // LiDAR service (with timeout to prevent blocking)
-        // This will fail gracefully if platform channel not registered
-        lidarService.isLidarAvailable().timeout(
-          const Duration(milliseconds: 500),
-          onTimeout: () => false,
-        ).then((lidarAvailable) {
-          if (lidarAvailable) {
-            lidarService.startSession().timeout(
-              const Duration(milliseconds: 500),
-              onTimeout: () => false,
-            ).then((started) {
-              if (started) {
-                logService.addInfo('LiDAR service started');
-              }
-            }).catchError((e) {
-              // Silently ignore - LiDAR is optional
-            });
-          }
-        }).catchError((e) {
-          // Silently ignore LiDAR errors - it's optional and may not be set up
-        });
-      } catch (e) {
-        // Silently ignore - LiDAR is optional
       }
       
     } catch (e, stackTrace) {
@@ -170,6 +139,134 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _startSession() async {
+    final sessionManager = Provider.of<SessionManager>(context, listen: false);
+    final detectionStorage = Provider.of<DetectionStorageService>(context, listen: false);
+    final sessionsService = Provider.of<SessionsService>(context, listen: false);
+    final streamService = Provider.of<StreamService>(context, listen: false);
+    final logService = Provider.of<LogService>(context, listen: false);
+    final l10n = AppLocalizations.of(context);
+    
+    // Clear dedup buffer and detections
+    detectionStorage.clearDedupBuffer();
+    detectionStorage.clearDetections();
+    
+    // Start session
+    sessionManager.startSession();
+    
+    // Add session to SessionsService
+    if (sessionManager.sessionId != null && sessionManager.sessionStartTime != null) {
+      sessionsService.addOrUpdateSession(
+        SessionInfo(
+          sessionId: sessionManager.sessionId!,
+          startTime: sessionManager.sessionStartTime!,
+          isActive: true,
+        ),
+      );
+    }
+    
+    // Automatically start streaming when session starts
+    await streamService.startStreaming(logService, l10n);
+    
+    logService.addSuccess('Session started: ${sessionManager.sessionId}');
+    
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Session started and streaming: ${sessionManager.sessionId?.substring(0, 8)}...'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  Future<void> _stopAndSaveSession() async {
+    final sessionManager = Provider.of<SessionManager>(context, listen: false);
+    final detectionStorage = Provider.of<DetectionStorageService>(context, listen: false);
+    final sessionsService = Provider.of<SessionsService>(context, listen: false);
+    final streamService = Provider.of<StreamService>(context, listen: false);
+    final logService = Provider.of<LogService>(context, listen: false);
+    final l10n = AppLocalizations.of(context);
+    
+    if (!sessionManager.isSessionActive) {
+      logService.addWarning('No active session to stop');
+      return;
+    }
+    
+    // Stop streaming first
+    await streamService.stopStreaming(logService, l10n);
+    
+    // Save session to file FIRST
+    String? filePath;
+    if (sessionManager.sessionId != null && sessionManager.sessionStartTime != null) {
+      filePath = await detectionStorage.saveSessionToFile(
+        sessionManager.sessionId!,
+        sessionManager.sessionStartTime!,
+      );
+      
+      if (filePath != null) {
+        // Verify file exists and is readable
+        final file = File(filePath);
+        try {
+          if (await file.exists()) {
+            // Try to read a small portion to verify it's accessible
+            await file.openRead(0, 1).first;
+            logService.addSuccess('Session saved to: ${_getFileName(filePath)}');
+            
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('✅ Session saved successfully'),
+                  duration: const Duration(seconds: 3),
+                  action: SnackBarAction(
+                    label: 'OK',
+                    onPressed: () {},
+                  ),
+                ),
+              );
+            }
+          } else {
+            logService.addError('File was not created: $filePath');
+            filePath = null; // Don't save invalid path
+          }
+        } catch (e) {
+          logService.addError('File exists but cannot be accessed: $e');
+          filePath = null; // Don't save invalid path
+        }
+      } else {
+        logService.addError('Failed to save session file');
+      }
+    }
+    
+    // Update session in SessionsService with final stats and file path
+    if (sessionManager.sessionId != null) {
+      // Update stats first
+      sessionsService.updateSessionStats(
+        sessionId: sessionManager.sessionId!,
+        framesAnalyzed: streamService.framesAnalyzed,
+        framesSent: streamService.framesSent,
+        detectionsReceived: streamService.detectionsReceived,
+        detectionsSaved: detectionStorage.acceptedCount,
+        duplicatesFiltered: detectionStorage.duplicatesFiltered,
+      );
+      
+      // Then end session with file path (only if file was successfully saved)
+      sessionsService.endSession(
+        sessionManager.sessionId!,
+        filePath: filePath, // Will be null if save failed
+      );
+    }
+    
+    // Stop session
+    sessionManager.stopSession();
+    logService.addInfo('Session stopped');
+  }
+
+  String _getFileName(String filePath) {
+    final parts = filePath.split('/');
+    return parts.isNotEmpty ? parts.last : filePath;
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -177,14 +274,11 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
     final logService = Provider.of<LogService>(context, listen: false);
     final locationService = Provider.of<LocationService>(context, listen: false);
     final sensorService = Provider.of<SensorService>(context, listen: false);
-    final lidarService = Provider.of<LidarService>(context, listen: false);
     
-    // Stop services
     streamService.stopStreaming(logService, null);
     streamService.stopHealthCheck();
     locationService.stopListening();
     sensorService.stopListening();
-    lidarService.stopSession();
     
     super.dispose();
   }
@@ -200,13 +294,26 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
     final streamService = Provider.of<StreamService>(context);
     final logService = Provider.of<LogService>(context);
     final locationService = Provider.of<LocationService>(context);
-    final lidarService = Provider.of<LidarService>(context, listen: false);
+    final sessionManager = Provider.of<SessionManager>(context);
+    final detectionStorage = Provider.of<DetectionStorageService>(context);
+    final sessionsService = Provider.of<SessionsService>(context);
     
-    // Retry camera initialization if we're in error state and haven't retried recently
-    // This handles cases where permission is granted but lifecycle doesn't change
+    // Periodically update session stats if active
+    if (sessionManager.isSessionActive && sessionManager.sessionId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        sessionsService.updateSessionStats(
+          sessionId: sessionManager.sessionId!,
+          framesAnalyzed: streamService.framesAnalyzed,
+          framesSent: streamService.framesSent,
+          detectionsReceived: streamService.detectionsReceived,
+          detectionsSaved: detectionStorage.acceptedCount,
+          duplicatesFiltered: detectionStorage.duplicatesFiltered,
+        );
+      });
+    }
+
     if (_cameraError && !_isInitialized && !_isRetrying && mounted) {
       final now = DateTime.now();
-      // Only retry if we haven't retried in the last 2 seconds
       if (_lastRetryAttempt == null || 
           now.difference(_lastRetryAttempt!).inSeconds >= 2) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -242,7 +349,6 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
                     fit: StackFit.expand,
                     children: [
                       CameraPreview(streamService.cameraController!),
-                      // Detection overlays
                       CustomPaint(
                         painter: DetectionPainter(
                           detections: streamService.latestDetections,
@@ -276,16 +382,25 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
                       ),
           ),
           
-          // Collapsible Status Panel
+          // Status Panel - Scrollable with max height
           Container(
             color: Colors.grey[200],
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.4, // Max 40% of screen
+            ),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                // Header with toggle button
+                // Header with toggle
                 InkWell(
                   onTap: () {
                     setState(() {
-                      _statusPanelExpanded = !_statusPanelExpanded;
+                      if (_statusPanelExpanded) {
+                        _statusPanelExpanded = false;
+                      } else {
+                        _statusPanelExpanded = true;
+                        _offsetControlsExpanded = false; // Collapse the other panel
+                      }
                     });
                   },
                   child: Container(
@@ -308,49 +423,245 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
-                // Collapsible content
                 if (_statusPanelExpanded)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16.0, 0, 16.0, 16.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16.0, 0, 16.0, 16.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                        // Session Status
                         _buildStatusRow(
                           context,
-                          l10n.connectionStatus,
-                          streamService.isConnected ? l10n.connected : l10n.disconnected,
+                          'Session',
+                          sessionManager.isSessionActive 
+                              ? 'Active (${sessionManager.sessionId?.substring(0, 8)}...)'
+                              : 'Not Active',
+                          sessionManager.isSessionActive ? Colors.green : Colors.grey,
+                        ),
+                        const SizedBox(height: 8),
+                        // Jetson Status
+                        _buildStatusRow(
+                          context,
+                          'Jetson',
+                          streamService.isConnected ? 'Connected' : 'Disconnected',
                           streamService.isConnected ? Colors.green : Colors.red,
                         ),
                         const SizedBox(height: 8),
+                        // Streaming Status
                         _buildStatusRow(
                           context,
-                          l10n.streamingStatus,
-                          streamService.isStreaming ? l10n.active : l10n.inactive,
+                          'Streaming',
+                          streamService.isStreaming ? 'Active' : 'Inactive',
                           streamService.isStreaming ? Colors.green : Colors.grey,
-                        ),
-                        const SizedBox(height: 8),
-                        _buildStatusRow(
-                          context,
-                          l10n.framesSent,
-                          '${streamService.framesSent}',
-                          Colors.blue,
-                        ),
-                        const SizedBox(height: 8),
-                        _buildStatusRow(
-                          context,
-                          'Detections',
-                          '${streamService.latestDetections.length}',
-                          streamService.latestDetections.isNotEmpty ? Colors.orange : Colors.grey,
                         ),
                         const SizedBox(height: 8),
                         const Divider(),
                         const SizedBox(height: 8),
-                        // GPS Status
-                        _buildGPSStatus(context, locationService),
+                        // Counters
+                        _buildStatusRow(
+                          context,
+                          'Frames Analyzed',
+                          '${streamService.framesAnalyzed}',
+                          Colors.blue,
+                        ),
+                        const SizedBox(height: 4),
+                        _buildStatusRow(
+                          context,
+                          'Frames Sent',
+                          '${streamService.framesSent}',
+                          Colors.blue,
+                        ),
+                        const SizedBox(height: 4),
+                        _buildStatusRow(
+                          context,
+                          'Detections Received',
+                          '${streamService.detectionsReceived}',
+                          Colors.orange,
+                        ),
+                        const SizedBox(height: 4),
+                        _buildStatusRow(
+                          context,
+                          'Detections Saved',
+                          '${detectionStorage.acceptedCount}',
+                          Colors.green,
+                        ),
+                        const SizedBox(height: 4),
+                        _buildStatusRow(
+                          context,
+                          'Duplicates Filtered',
+                          '${detectionStorage.duplicatesFiltered}',
+                          Colors.grey,
+                        ),
                         const SizedBox(height: 8),
-                        // LiDAR Status
-                        _buildLidarStatus(context, lidarService),
+                        const Divider(),
+                        const SizedBox(height: 8),
+                          // GPS Status with accuracy badge
+                          _buildGPSStatus(context, locationService),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          
+          // Spatial Offset Controls - Scrollable with max height
+          Container(
+            color: Colors.grey[100],
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.35, // Max 35% of screen
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                InkWell(
+                  onTap: () {
+                    setState(() {
+                      if (_offsetControlsExpanded) {
+                        _offsetControlsExpanded = false;
+                      } else {
+                        _offsetControlsExpanded = true;
+                        _statusPanelExpanded = false; // Collapse the other panel
+                      }
+                    });
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(12.0),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Spatial Offset',
+                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                        ),
+                        Icon(
+                          _offsetControlsExpanded
+                              ? Icons.expand_less
+                              : Icons.expand_more,
+                        ),
                       ],
+                    ),
+                  ),
+                ),
+                if (_offsetControlsExpanded)
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(16.0),
+                        child: Column(
+                          children: [
+                          // Distance slider with explanation
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text('Distance from Road: '),
+                                    Slider(
+                                      value: streamService.distanceFromRoad,
+                                      min: 0.0,
+                                      max: 10.0,
+                                      divisions: 20,
+                                      label: '${streamService.distanceFromRoad.toStringAsFixed(1)}m',
+                                      onChanged: (value) {
+                                        streamService.setDistanceFromRoad(value);
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Text('${streamService.distanceFromRoad.toStringAsFixed(1)}m'),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          // Side toggle with explanation
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text('Side: '),
+                                    const SizedBox(height: 4),
+                                    ToggleButtons(
+                                      isSelected: [
+                                        streamService.side == 'left',
+                                        streamService.side == 'right',
+                                      ],
+                                      onPressed: (index) {
+                                        streamService.setSide(index == 0 ? 'left' : 'right');
+                                      },
+                                      children: const [
+                                        Text('Left'),
+                                        Text('Right'),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          // Bearing source with explanation
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text('Bearing Source: '),
+                                    const SizedBox(height: 4),
+                                    DropdownButton<String>(
+                                      value: streamService.bearingSource,
+                                      isExpanded: true,
+                                      items: const [
+                                        DropdownMenuItem(value: 'gps', child: Text('GPS Heading')),
+                                        DropdownMenuItem(value: 'compass', child: Text('Compass')),
+                                        DropdownMenuItem(value: 'manual', child: Text('Manual')),
+                                      ],
+                                      onChanged: (value) {
+                                        if (value != null) {
+                                          streamService.setBearingSource(value);
+                                        }
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (streamService.bearingSource == 'manual')
+                            Padding(
+                              padding: const EdgeInsets.only(top: 12.0),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        const Text('Manual Bearing (0-360°): '),
+                                        Slider(
+                                          value: streamService.manualBearing ?? 0.0,
+                                          min: 0.0,
+                                          max: 360.0,
+                                          divisions: 72,
+                                          label: '${(streamService.manualBearing ?? 0.0).toStringAsFixed(0)}°',
+                                          onChanged: (value) {
+                                            streamService.setManualBearing(value);
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Text('${(streamService.manualBearing ?? 0.0).toStringAsFixed(0)}°'),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
               ],
@@ -360,38 +671,31 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
           // Control Buttons
           Padding(
             padding: const EdgeInsets.all(16.0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: _isInitialized
-                        ? () {
-                            if (streamService.isStreaming) {
-                              streamService.stopStreaming(logService, l10n);
-                            } else {
-                              streamService.startStreaming(logService, l10n);
-                            }
-                          }
-                        : null,
-                    icon: Icon(
-                      streamService.isStreaming ? Icons.stop : Icons.play_arrow,
-                    ),
-                    label: Text(
-                      streamService.isStreaming
-                          ? l10n.stopStreaming
-                          : l10n.startStreaming,
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      backgroundColor: streamService.isStreaming
-                          ? Colors.red
-                          : Colors.green,
-                      foregroundColor: Colors.white,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            child: _isInitialized
+                ? (!sessionManager.isSessionActive
+                    ? ElevatedButton.icon(
+                        onPressed: _startSession,
+                        icon: const Icon(Icons.play_arrow),
+                        label: const Text('Start Session'),
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          backgroundColor: Colors.green,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(double.infinity, 50),
+                        ),
+                      )
+                    : ElevatedButton.icon(
+                        onPressed: _stopAndSaveSession,
+                        icon: const Icon(Icons.stop),
+                        label: const Text('Stop + Save'),
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          backgroundColor: Colors.red,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(double.infinity, 50),
+                        ),
+                      ))
+                : const SizedBox.shrink(),
           ),
         ],
       ),
@@ -439,6 +743,7 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
     
     String status;
     Color color;
+    String? accuracyText;
     
     if (!isInitialized) {
       status = 'Not Initialized';
@@ -450,8 +755,19 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
       status = 'No Location';
       color = Colors.orange;
     } else {
-      status = 'Active';
-      color = Colors.green;
+      final accuracy = location.accuracy;
+      accuracyText = '±${accuracy.toStringAsFixed(1)}m';
+      
+      if (accuracy < 10.0) {
+        status = 'Excellent ($accuracyText)';
+        color = Colors.green;
+      } else if (accuracy <= 30.0) {
+        status = 'Good ($accuracyText)';
+        color = Colors.orange;
+      } else {
+        status = 'Poor ($accuracyText)';
+        color = Colors.red;
+      }
     }
     
     return Column(
@@ -468,10 +784,9 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
           Padding(
             padding: const EdgeInsets.only(left: 8.0),
             child: Text(
-              'Lat: ${location.latitude.toStringAsFixed(6)}\n'
-              'Lon: ${location.longitude.toStringAsFixed(6)}\n'
-              'Alt: ${location.altitude.toStringAsFixed(1)}m\n'
-              'Accuracy: ±${location.accuracy.toStringAsFixed(1)}m',
+              'Lat: ${location.latitude.toStringAsFixed(5)}\n'
+              'Lon: ${location.longitude.toStringAsFixed(5)}\n'
+              'Alt: ${location.altitude.toStringAsFixed(1)}m',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     fontSize: 10,
                     color: Colors.grey[700],
@@ -480,60 +795,6 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
           ),
         ],
       ],
-    );
-  }
-
-  Widget _buildLidarStatus(BuildContext context, LidarService lidarService) {
-    return FutureBuilder<bool>(
-      future: lidarService.isLidarAvailable()
-          .timeout(const Duration(milliseconds: 500), onTimeout: () => false),
-      builder: (context, snapshot) {
-        String status;
-        Color color;
-        String? note;
-        
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          status = 'Checking...';
-          color = Colors.grey;
-        } else if (snapshot.hasError) {
-          status = 'Not Set Up';
-          color = Colors.orange;
-          note = 'Needs Xcode setup';
-        } else if (snapshot.data == true) {
-          status = 'Available';
-          color = Colors.green;
-        } else {
-          status = 'Not Available';
-          color = Colors.orange;
-          note = 'Device may not support LiDAR';
-        }
-        
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildStatusRow(
-              context,
-              'LiDAR Status',
-              status,
-              color,
-            ),
-            if (note != null) ...[
-              const SizedBox(height: 4),
-              Padding(
-                padding: const EdgeInsets.only(left: 8.0),
-                child: Text(
-                  note,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontSize: 10,
-                        color: Colors.grey[600],
-                        fontStyle: FontStyle.italic,
-                      ),
-                ),
-              ),
-            ],
-          ],
-        );
-      },
     );
   }
 }
@@ -577,8 +838,8 @@ class DetectionPainter extends CustomPainter {
       final rect = Rect.fromLTRB(x1, y1, x2, y2);
       canvas.drawRect(rect, paint);
 
-      // Draw label background
-      final labelText = '${detection.className} ${(detection.confidence * 100).toStringAsFixed(0)}%';
+      // Draw label
+      final labelText = '${detection.objectType} ${(detection.confidence * 100).toStringAsFixed(0)}%';
       final textSpan = TextSpan(text: labelText, style: textStyle);
       final textPainter = TextPainter(
         text: textSpan,
@@ -586,10 +847,8 @@ class DetectionPainter extends CustomPainter {
       );
       textPainter.layout();
 
-      // Position label above the box
       final labelY = (y1 - textPainter.height - 4).clamp(0.0, size.height - textPainter.height);
       
-      // Draw label background rectangle
       final labelRect = Rect.fromLTWH(
         x1,
         labelY,
@@ -601,7 +860,6 @@ class DetectionPainter extends CustomPainter {
         ..style = PaintingStyle.fill;
       canvas.drawRect(labelRect, labelPaint);
 
-      // Draw label text
       textPainter.paint(canvas, Offset(x1 + 4, labelY + 2));
     }
   }
@@ -612,5 +870,3 @@ class DetectionPainter extends CustomPainter {
         oldDelegate.detections != detections;
   }
 }
-
-
