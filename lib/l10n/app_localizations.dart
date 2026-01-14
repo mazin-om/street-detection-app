@@ -170,7 +170,7 @@ abstract class AppLocalizations {
   /// **'Streaming Status'**
   String get streamingStatus;
 
-  /// Number of frames sent
+  /// Frames sent label
   ///
   /// In en, this message translates to:
   /// **'Frames Sent'**
@@ -463,6 +463,264 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Make sure your iPhone and backend computer are on the same Wi-Fi network. If your computer\'s IP address changes, update it here.'**
   String get backendUrlInfo;
+
+  /// Offset settings section title
+  ///
+  /// In en, this message translates to:
+  /// **'Offset Settings'**
+  String get offsetSettings;
+
+  /// Description for offset settings section
+  ///
+  /// In en, this message translates to:
+  /// **'Configure object GPS offset calculations'**
+  String get offsetSettingsDescription;
+
+  /// Left object offset input label
+  ///
+  /// In en, this message translates to:
+  /// **'Left Object Offset (m)'**
+  String get leftObjectOffset;
+
+  /// Hint text for left object offset
+  ///
+  /// In en, this message translates to:
+  /// **'Offset distance for objects on left side'**
+  String get leftObjectOffsetHint;
+
+  /// Right object offset input label
+  ///
+  /// In en, this message translates to:
+  /// **'Right Object Offset (m)'**
+  String get rightObjectOffset;
+
+  /// Hint text for right object offset
+  ///
+  /// In en, this message translates to:
+  /// **'Offset distance for objects on right side'**
+  String get rightObjectOffsetHint;
+
+  /// Bearing source label
+  ///
+  /// In en, this message translates to:
+  /// **'Bearing Source:'**
+  String get bearingSource;
+
+  /// GPS heading option
+  ///
+  /// In en, this message translates to:
+  /// **'GPS Heading'**
+  String get gpsHeading;
+
+  /// Compass option
+  ///
+  /// In en, this message translates to:
+  /// **'Compass'**
+  String get compass;
+
+  /// Manual option
+  ///
+  /// In en, this message translates to:
+  /// **'Manual'**
+  String get manual;
+
+  /// Manual bearing label
+  ///
+  /// In en, this message translates to:
+  /// **'Manual Bearing (0-360°):'**
+  String get manualBearing;
+
+  /// Save offset settings button
+  ///
+  /// In en, this message translates to:
+  /// **'Save Offset Settings'**
+  String get saveOffsetSettings;
+
+  /// Sessions page title
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions'**
+  String get sessions;
+
+  /// Clear all sessions dialog title
+  ///
+  /// In en, this message translates to:
+  /// **'Clear All Sessions'**
+  String get clearAllSessions;
+
+  /// Clear all sessions confirmation message
+  ///
+  /// In en, this message translates to:
+  /// **'Are you sure you want to delete all session history?'**
+  String get clearAllSessionsConfirm;
+
+  /// Delete button
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get delete;
+
+  /// Tooltip for clear all sessions button
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all sessions'**
+  String get clearAllSessionsTooltip;
+
+  /// Message when no sessions exist
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions yet'**
+  String get noSessionsYet;
+
+  /// Description when no sessions exist
+  ///
+  /// In en, this message translates to:
+  /// **'Start a session in the Stream page to see it here'**
+  String get noSessionsDescription;
+
+  /// Session label
+  ///
+  /// In en, this message translates to:
+  /// **'Session'**
+  String get session;
+
+  /// Session ID label
+  ///
+  /// In en, this message translates to:
+  /// **'Session ID'**
+  String get sessionId;
+
+  /// Start time label
+  ///
+  /// In en, this message translates to:
+  /// **'Start Time'**
+  String get startTime;
+
+  /// End time label
+  ///
+  /// In en, this message translates to:
+  /// **'End Time'**
+  String get endTime;
+
+  /// Duration label
+  ///
+  /// In en, this message translates to:
+  /// **'Duration'**
+  String get duration;
+
+  /// Frames analyzed label
+  ///
+  /// In en, this message translates to:
+  /// **'Frames Analyzed'**
+  String get framesAnalyzed;
+
+  /// Detections received label
+  ///
+  /// In en, this message translates to:
+  /// **'Detections Received'**
+  String get detectionsReceived;
+
+  /// Detections saved label
+  ///
+  /// In en, this message translates to:
+  /// **'Detections Saved'**
+  String get detectionsSaved;
+
+  /// Duplicates filtered label
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicates Filtered'**
+  String get duplicatesFiltered;
+
+  /// File label
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
+  String get file;
+
+  /// View detection data button
+  ///
+  /// In en, this message translates to:
+  /// **'View Detection Data'**
+  String get viewDetectionData;
+
+  /// Close button
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get close;
+
+  /// Error message when reading session file fails
+  ///
+  /// In en, this message translates to:
+  /// **'Error reading session file'**
+  String get errorReadingSessionFile;
+
+  /// Error message when session file not found
+  ///
+  /// In en, this message translates to:
+  /// **'Session file not found at:'**
+  String get sessionFileNotFound;
+
+  /// Error message when loading session data fails
+  ///
+  /// In en, this message translates to:
+  /// **'Error loading session data'**
+  String get errorLoadingSessionData;
+
+  /// Message when session starts
+  ///
+  /// In en, this message translates to:
+  /// **'Session started and streaming:'**
+  String get sessionStarted;
+
+  /// Success message when session is saved
+  ///
+  /// In en, this message translates to:
+  /// **'Session saved successfully'**
+  String get sessionSavedSuccessfully;
+
+  /// OK button
+  ///
+  /// In en, this message translates to:
+  /// **'OK'**
+  String get ok;
+
+  /// Start session button
+  ///
+  /// In en, this message translates to:
+  /// **'Start Session'**
+  String get startSession;
+
+  /// Stop and save button
+  ///
+  /// In en, this message translates to:
+  /// **'Stop + Save'**
+  String get stopSave;
+
+  /// Detections label
+  ///
+  /// In en, this message translates to:
+  /// **'Detections'**
+  String get detections;
+
+  /// Total detections count
+  ///
+  /// In en, this message translates to:
+  /// **'Total: {count} detections'**
+  String totalDetections(int count);
+
+  /// Message when no detections in session
+  ///
+  /// In en, this message translates to:
+  /// **'No detections in this session'**
+  String get noDetectionsInSession;
+
+  /// GPS label
+  ///
+  /// In en, this message translates to:
+  /// **'GPS:'**
+  String get gps;
 }
 
 class _AppLocalizationsDelegate

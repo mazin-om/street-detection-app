@@ -24,7 +24,6 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
   bool _isRetrying = false;
   DateTime? _lastRetryAttempt;
   bool _statusPanelExpanded = false;
-  bool _offsetControlsExpanded = false;
 
   @override
   void initState() {
@@ -148,7 +147,6 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
     final l10n = AppLocalizations.of(context);
     
     // Clear dedup buffer and detections
-    detectionStorage.clearDedupBuffer();
     detectionStorage.clearDetections();
     
     // Start session
@@ -173,7 +171,7 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Session started and streaming: ${sessionManager.sessionId?.substring(0, 8)}...'),
+          content: Text('${l10n?.sessionStarted ?? 'Session started and streaming'}: ${sessionManager.sessionId?.substring(0, 8)}...'),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -193,7 +191,7 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
       return;
     }
     
-    // Stop streaming first
+    // Stop streaming first (this will also clear detections)
     await streamService.stopStreaming(logService, l10n);
     
     // Save session to file FIRST
@@ -216,10 +214,10 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text('✅ Session saved successfully'),
+                  content: Text('✅ ${l10n?.sessionSavedSuccessfully ?? 'Session saved successfully'}'),
                   duration: const Duration(seconds: 3),
                   action: SnackBarAction(
-                    label: 'OK',
+                    label: l10n?.ok ?? 'OK',
                     onPressed: () {},
                   ),
                 ),
@@ -247,7 +245,7 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
         framesSent: streamService.framesSent,
         detectionsReceived: streamService.detectionsReceived,
         detectionsSaved: detectionStorage.acceptedCount,
-        duplicatesFiltered: detectionStorage.duplicatesFiltered,
+        duplicatesFiltered: 0,
       );
       
       // Then end session with file path (only if file was successfully saved)
@@ -259,6 +257,10 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
     
     // Stop session
     sessionManager.stopSession();
+    
+    // Clear detections from camera view
+    streamService.clearDetections();
+    
     logService.addInfo('Session stopped');
   }
 
@@ -307,7 +309,7 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
           framesSent: streamService.framesSent,
           detectionsReceived: streamService.detectionsReceived,
           detectionsSaved: detectionStorage.acceptedCount,
-          duplicatesFiltered: detectionStorage.duplicatesFiltered,
+          duplicatesFiltered: 0,
         );
       });
     }
@@ -349,12 +351,8 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
                     fit: StackFit.expand,
                     children: [
                       CameraPreview(streamService.cameraController!),
-                      CustomPaint(
-                        painter: DetectionPainter(
-                          detections: streamService.latestDetections,
-                        ),
-                        child: Container(),
-                      ),
+                      // Use a separate widget that rebuilds when detections change
+                      _DetectionOverlay(detections: streamService.latestDetections),
                     ],
                   )
                 : _cameraError
@@ -395,12 +393,7 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
                 InkWell(
                   onTap: () {
                     setState(() {
-                      if (_statusPanelExpanded) {
-                        _statusPanelExpanded = false;
-                      } else {
-                        _statusPanelExpanded = true;
-                        _offsetControlsExpanded = false; // Collapse the other panel
-                      }
+                      _statusPanelExpanded = !_statusPanelExpanded;
                     });
                   },
                   child: Container(
@@ -490,7 +483,7 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
                         _buildStatusRow(
                           context,
                           'Duplicates Filtered',
-                          '${detectionStorage.duplicatesFiltered}',
+                          '0',
                           Colors.grey,
                         ),
                         const SizedBox(height: 8),
@@ -498,168 +491,6 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
                         const SizedBox(height: 8),
                           // GPS Status with accuracy badge
                           _buildGPSStatus(context, locationService),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          
-          // Spatial Offset Controls - Scrollable with max height
-          Container(
-            color: Colors.grey[100],
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(context).size.height * 0.35, // Max 35% of screen
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                InkWell(
-                  onTap: () {
-                    setState(() {
-                      if (_offsetControlsExpanded) {
-                        _offsetControlsExpanded = false;
-                      } else {
-                        _offsetControlsExpanded = true;
-                        _statusPanelExpanded = false; // Collapse the other panel
-                      }
-                    });
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(12.0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Spatial Offset',
-                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                        ),
-                        Icon(
-                          _offsetControlsExpanded
-                              ? Icons.expand_less
-                              : Icons.expand_more,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (_offsetControlsExpanded)
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(16.0),
-                        child: Column(
-                          children: [
-                          // Distance slider with explanation
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text('Distance from Road: '),
-                                    Slider(
-                                      value: streamService.distanceFromRoad,
-                                      min: 0.0,
-                                      max: 10.0,
-                                      divisions: 20,
-                                      label: '${streamService.distanceFromRoad.toStringAsFixed(1)}m',
-                                      onChanged: (value) {
-                                        streamService.setDistanceFromRoad(value);
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Text('${streamService.distanceFromRoad.toStringAsFixed(1)}m'),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          // Side toggle with explanation
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text('Side: '),
-                                    const SizedBox(height: 4),
-                                    ToggleButtons(
-                                      isSelected: [
-                                        streamService.side == 'left',
-                                        streamService.side == 'right',
-                                      ],
-                                      onPressed: (index) {
-                                        streamService.setSide(index == 0 ? 'left' : 'right');
-                                      },
-                                      children: const [
-                                        Text('Left'),
-                                        Text('Right'),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          // Bearing source with explanation
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text('Bearing Source: '),
-                                    const SizedBox(height: 4),
-                                    DropdownButton<String>(
-                                      value: streamService.bearingSource,
-                                      isExpanded: true,
-                                      items: const [
-                                        DropdownMenuItem(value: 'gps', child: Text('GPS Heading')),
-                                        DropdownMenuItem(value: 'compass', child: Text('Compass')),
-                                        DropdownMenuItem(value: 'manual', child: Text('Manual')),
-                                      ],
-                                      onChanged: (value) {
-                                        if (value != null) {
-                                          streamService.setBearingSource(value);
-                                        }
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (streamService.bearingSource == 'manual')
-                            Padding(
-                              padding: const EdgeInsets.only(top: 12.0),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        const Text('Manual Bearing (0-360°): '),
-                                        Slider(
-                                          value: streamService.manualBearing ?? 0.0,
-                                          min: 0.0,
-                                          max: 360.0,
-                                          divisions: 72,
-                                          label: '${(streamService.manualBearing ?? 0.0).toStringAsFixed(0)}°',
-                                          onChanged: (value) {
-                                            streamService.setManualBearing(value);
-                                          },
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Text('${(streamService.manualBearing ?? 0.0).toStringAsFixed(0)}°'),
-                                ],
-                              ),
-                            ),
                         ],
                       ),
                     ),
@@ -676,7 +507,7 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
                     ? ElevatedButton.icon(
                         onPressed: _startSession,
                         icon: const Icon(Icons.play_arrow),
-                        label: const Text('Start Session'),
+                        label: Text(l10n?.startSession ?? 'Start Session'),
                         style: ElevatedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           backgroundColor: Colors.green,
@@ -687,7 +518,7 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
                     : ElevatedButton.icon(
                         onPressed: _stopAndSaveSession,
                         icon: const Icon(Icons.stop),
-                        label: const Text('Stop + Save'),
+                        label: Text(l10n?.stopSave ?? 'Stop + Save'),
                         style: ElevatedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           backgroundColor: Colors.red,
@@ -799,6 +630,24 @@ class _StreamPageState extends State<StreamPage> with WidgetsBindingObserver {
   }
 }
 
+/// Widget that rebuilds when detections change
+class _DetectionOverlay extends StatelessWidget {
+  final List<Detection> detections;
+  
+  const _DetectionOverlay({required this.detections});
+  
+  @override
+  Widget build(BuildContext context) {
+    // Use key based on detections length to force rebuild when cleared
+    // When detections are cleared (length becomes 0), the key changes and widget rebuilds
+    return CustomPaint(
+      key: ValueKey('detections_${detections.length}'),
+      painter: DetectionPainter(detections: detections),
+      child: Container(),
+    );
+  }
+}
+
 /// Custom painter to draw detection bounding boxes and labels
 class DetectionPainter extends CustomPainter {
   final List<Detection> detections;
@@ -866,7 +715,11 @@ class DetectionPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(DetectionPainter oldDelegate) {
-    return oldDelegate.detections.length != detections.length ||
+    final shouldRepaint = oldDelegate.detections.length != detections.length ||
         oldDelegate.detections != detections;
+    if (shouldRepaint) {
+      debugPrint('DetectionPainter: shouldRepaint=true (old: ${oldDelegate.detections.length}, new: ${detections.length})');
+    }
+    return shouldRepaint;
   }
 }

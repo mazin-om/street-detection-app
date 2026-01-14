@@ -16,11 +16,15 @@ class Detection {
   final List<double> bbox; // [x1, y1, x2, y2] normalized (0-1)
   final String objectType;
   final double confidence;
+  final double objectLatitude; // Calculated GPS latitude of the object
+  final double objectLongitude; // Calculated GPS longitude of the object
 
   Detection({
     required this.bbox,
     required this.objectType,
     required this.confidence,
+    required this.objectLatitude,
+    required this.objectLongitude,
   });
 
   factory Detection.fromJson(Map<String, dynamic> json) {
@@ -28,6 +32,8 @@ class Detection {
       bbox: List<double>.from(json['bbox']),
       objectType: json['object_type'] as String? ?? json['class'] as String? ?? 'unknown',
       confidence: (json['confidence'] as num).toDouble(),
+      objectLatitude: (json['object_latitude'] as num?)?.toDouble() ?? 0.0,
+      objectLongitude: (json['object_longitude'] as num?)?.toDouble() ?? 0.0,
     );
   }
 }
@@ -50,11 +56,8 @@ class StreamService extends ChangeNotifier {
   DetectionStorageService? _detectionStorage;
   List<Detection> _latestDetections = []; // Latest detection results for overlay
   
-  // Spatial offset parameters (can be set from UI)
-  double _distanceFromRoad = 2.5; // meters
-  String _side = 'right'; // 'left' or 'right'
-  String _bearingSource = 'gps'; // 'gps', 'compass', 'manual'
-  double? _manualBearing; // Manual bearing value (0-360)
+  // Manual bearing value (0-360) - only used if bearing source is 'manual'
+  double? _manualBearing;
   
   static const int maxConsecutiveFailures = 5;
   static const int frameSkipInterval = 3; // Send every 3rd frame
@@ -65,14 +68,14 @@ class StreamService extends ChangeNotifier {
       final baseUrl = _settingsService!.backendUrl;
       return '$baseUrl/infer';
     }
-    return 'http://192.168.10.194:8000/infer';
+    return 'http://192.168.10.186:8000/infer';
   }
   
   String get healthUrl {
     if (_settingsService != null && !_settingsService!.isLoading) {
       return _settingsService!.backendHealthUrl;
     }
-    return 'http://192.168.10.194:8000/api/health';
+    return 'http://192.168.10.186:8000/api/health';
   }
 
   // Getters
@@ -84,28 +87,9 @@ class StreamService extends ChangeNotifier {
   int get detectionsReceived => _detectionsReceived;
   List<Detection> get latestDetections => _latestDetections;
   
-  // Spatial offset getters/setters
-  double get distanceFromRoad => _distanceFromRoad;
-  String get side => _side;
-  String get bearingSource => _bearingSource;
+  // Bearing getters/setters
+  String get bearingSource => _settingsService?.bearingSource ?? 'gps';
   double? get manualBearing => _manualBearing;
-  
-  void setDistanceFromRoad(double value) {
-    _distanceFromRoad = value;
-    notifyListeners();
-  }
-  
-  void setSide(String value) {
-    if (value == 'left' || value == 'right') {
-      _side = value;
-      notifyListeners();
-    }
-  }
-  
-  void setBearingSource(String value) {
-    _bearingSource = value;
-    notifyListeners();
-  }
   
   void setManualBearing(double? value) {
     _manualBearing = value;
@@ -288,6 +272,18 @@ class StreamService extends ChangeNotifier {
       logService.addInfo(l10n?.streamingStopped ?? 'Streaming stopped');
       notifyListeners();
     }
+    
+    // Clear detections from camera view
+    clearDetections();
+  }
+  
+  /// Clear all detections from the camera overlay
+  void clearDetections() {
+    if (_latestDetections.isNotEmpty) {
+      debugPrint('Clearing ${_latestDetections.length} detections from camera view');
+      _latestDetections = [];
+      notifyListeners();
+    }
   }
   
   void stopHealthCheck() {
@@ -344,17 +340,22 @@ class StreamService extends ChangeNotifier {
       final image = await _cameraController!.takePicture();
       final imageBytes = await image.readAsBytes();
       
-      // Get bearing based on source
-      double? bearing;
-      if (_bearingSource == 'gps' && locationData.heading >= 0) {
+      // Get bearing based on source from settings
+      final bearingSource = _settingsService?.bearingSource ?? 'gps';
+      double bearing = 0.0; // Default to 0 (North) if not available
+      if (bearingSource == 'gps' && locationData.heading >= 0) {
         bearing = locationData.heading;
-      } else if (_bearingSource == 'compass' && _sensorService?.currentOrientation != null) {
+      } else if (bearingSource == 'compass' && _sensorService?.currentOrientation != null) {
         // Use compass heading from sensor service
         final orientation = _sensorService!.currentOrientation!;
         bearing = orientation.heading;
-      } else if (_bearingSource == 'manual' && _manualBearing != null) {
-        bearing = _manualBearing;
+      } else if (bearingSource == 'manual' && _manualBearing != null) {
+        bearing = _manualBearing!;
       }
+
+      // Get offset values from settings
+      final leftOffsetM = _settingsService?.leftObjectOffsetMeters ?? 6.0;
+      final rightOffsetM = _settingsService?.rightObjectOffsetMeters ?? 2.0;
 
       // Prepare request body
       final requestBody = {
@@ -364,6 +365,9 @@ class StreamService extends ChangeNotifier {
         'gps_lon': locationData.longitude,
         'gps_accuracy': locationData.accuracy,
         'gps_timestamp': locationData.timestamp.toIso8601String(),
+        'bearing': bearing,
+        'left_offset_m': leftOffsetM,
+        'right_offset_m': rightOffsetM,
       };
 
       // Create multipart request
@@ -375,6 +379,9 @@ class StreamService extends ChangeNotifier {
         'gps_lon': requestBody['gps_lon'].toString(),
         'gps_accuracy': requestBody['gps_accuracy'].toString(),
         'gps_timestamp': requestBody['gps_timestamp'] as String,
+        'bearing': requestBody['bearing'].toString(),
+        'left_offset_m': requestBody['left_offset_m'].toString(),
+        'right_offset_m': requestBody['right_offset_m'].toString(),
       });
       
       // Add image file
@@ -414,26 +421,26 @@ class StreamService extends ChangeNotifier {
                 _detectionsReceived += _latestDetections.length;
                 
                 // Store detections in DetectionStorageService
-                if (_detectionStorage != null && _sessionManager != null) {
+                // Save the image once per frame and link it to all detections from this frame
+                if (_detectionStorage != null && _sessionManager != null && _latestDetections.isNotEmpty) {
+                  // Save image once for this frame (all detections from this frame will reference it)
+                  final imagePath = await _detectionStorage!.getOrSaveFrameImage(
+                    image,
+                    frameNumberResponse ?? frameNumber,
+                    _sessionManager!.sessionId!,
+                  );
+                  
+                  // Store all detections with the same image path
                   for (final detection in _latestDetections) {
-                    final accepted = _detectionStorage!.addDetection(
+                    await _detectionStorage!.addDetection(
                       sessionId: _sessionManager!.sessionId!,
                       objectType: detection.objectType,
                       confidence: detection.confidence,
                       bbox: detection.bbox,
-                      gpsLatitude: locationData.latitude,
-                      gpsLongitude: locationData.longitude,
-                      gpsAltitude: locationData.altitude,
-                      gpsAccuracy: locationData.accuracy,
-                      gpsTimestamp: locationData.timestamp,
-                      distanceFromRoad: _distanceFromRoad,
-                      side: _side,
-                      bearing: bearing,
+                      objectLatitude: detection.objectLatitude,
+                      objectLongitude: detection.objectLongitude,
+                      imagePath: imagePath, // All detections from same frame link to same image
                     );
-                    
-                    if (!accepted) {
-                      debugPrint('Detection filtered as duplicate');
-                    }
                   }
                 }
               } else {

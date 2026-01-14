@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:uuid/uuid.dart';
+import 'package:camera/camera.dart';
+import 'package:archive/archive.dart';
 
 /// Detection with all required fields for storage
 class StoredDetection {
@@ -12,16 +14,11 @@ class StoredDetection {
   final String sessionId;
   final String objectType;
   final double confidence;
-  final List<double> bbox; // [x1, y1, x2, y2] normalized
-  final double gpsLatitude;
-  final double gpsLongitude;
-  final double? gpsAltitude;
-  final double gpsAccuracy;
-  final DateTime gpsTimestamp;
-  final DateTime detectionTimestamp;
-  final double? distanceFromRoad;
-  final String? side; // "left" or "right"
-  final double? bearing; // 0-360 degrees
+  final List<double> bbox; // [x1, y1, x2, y2] normalized (0-1) - bounding box coordinates
+  final DateTime timestamp; // Detection timestamp
+  final double latitude; // Calculated GPS latitude of the object
+  final double longitude; // Calculated GPS longitude of the object
+  final String? imagePath; // Path to the image file containing this detection
 
   StoredDetection({
     required this.detectionId,
@@ -29,55 +26,49 @@ class StoredDetection {
     required this.objectType,
     required this.confidence,
     required this.bbox,
-    required this.gpsLatitude,
-    required this.gpsLongitude,
-    this.gpsAltitude,
-    required this.gpsAccuracy,
-    required this.gpsTimestamp,
-    required this.detectionTimestamp,
-    this.distanceFromRoad,
-    this.side,
-    this.bearing,
+    required this.timestamp,
+    required this.latitude,
+    required this.longitude,
+    this.imagePath,
   });
 
-  Map<String, dynamic> toJson() {
+  /// Convert to GeoJSON Feature format
+  Map<String, dynamic> toGeoJsonFeature(int featureId) {
     return {
-      'detection_id': detectionId,
-      'session_id': sessionId,
-      'object_type': objectType,
-      'confidence': confidence,
-      'bbox': bbox,
-      'gps': {
-        'latitude': gpsLatitude,
-        'longitude': gpsLongitude,
-        'altitude': gpsAltitude,
-        'accuracy': gpsAccuracy,
-        'timestamp': gpsTimestamp.toIso8601String(),
+      'type': 'Feature',
+      'id': featureId,
+      'geometry': {
+        'type': 'Point',
+        'coordinates': [longitude, latitude], // GeoJSON uses [lon, lat] order
       },
-      'spatial_offset': {
-        'distance_from_road': distanceFromRoad,
-        'side': side,
-        'bearing': bearing,
+      'properties': {
+        'OBJECTID': featureId,
+        'Asset_ID': detectionId, // Use detection_id as Asset_ID
+        'Name': objectType, // Object type (e.g., "pedestrian_sign", "stop_sign")
+        'District_ID': null, // Not available
+        'Gov_ID': null, // Not available
+        'Wlyt_ID': null, // Not available
+        'Road_ID': null, // Not available
+        'Latitude': latitude,
+        'Longitude': longitude,
+        'GlobalID': detectionId, // Use detection_id as GlobalID
+        'confidence': confidence,
+        'bbox': bbox, // Bounding box coordinates [x1, y1, x2, y2] normalized (0-1)
+        'timestamp': timestamp.toIso8601String(),
+        'session_id': sessionId,
+        'image_path': imagePath, // Path to the image file
       },
-      'timestamp': detectionTimestamp.toIso8601String(),
     };
   }
 }
 
 class DetectionStorageService extends ChangeNotifier {
   final List<StoredDetection> _acceptedDetections = [];
-  final Map<String, DateTime> _dedupBuffer = {}; // key -> timestamp
   String? _deviceId;
   static const _uuid = Uuid();
   
-  // Deduplication settings
-  static const int dedupTimeWindowSeconds = 15;
-  static const int dedupBufferMaxAgeSeconds = 30;
-  static const int dedupBufferMaxSize = 1000;
-  
   List<StoredDetection> get acceptedDetections => List.unmodifiable(_acceptedDetections);
   int get acceptedCount => _acceptedDetections.length;
-  int get duplicatesFiltered => _dedupBuffer.length - _acceptedDetections.length;
   
   DetectionStorageService() {
     _initializeDeviceId();
@@ -106,111 +97,85 @@ class DetectionStorageService extends ChangeNotifier {
     return double.parse(value.toStringAsFixed(5));
   }
   
-  /// Generate deduplication key
-  String _generateDedupKey(double lat, double lon, String objectType) {
-    final roundedLat = _roundTo5Decimals(lat);
-    final roundedLon = _roundTo5Decimals(lon);
-    return '${roundedLat}_${roundedLon}_$objectType';
-  }
+  // Cache for frame images (frame number -> image path) - saves image once per frame
+  final Map<int, String> _frameImageCache = {};
   
-  /// Check if detection should be accepted (not a duplicate)
-  bool _shouldAcceptDetection(String key, DateTime timestamp) {
-    // Check if key exists in buffer
-    if (_dedupBuffer.containsKey(key)) {
-      final lastSeen = _dedupBuffer[key]!;
-      final timeDiff = timestamp.difference(lastSeen).inSeconds;
+  /// Save image file for a frame and return the path (only saves once per frame)
+  Future<String?> _saveImageFile(XFile imageFile, int frameNumber, String sessionId) async {
+    try {
+      // Check if we already saved this frame's image
+      if (_frameImageCache.containsKey(frameNumber)) {
+        return _frameImageCache[frameNumber];
+      }
       
-      // If seen within time window, it's a duplicate
-      if (timeDiff < dedupTimeWindowSeconds) {
-        return false;
+      final directory = await getApplicationDocumentsDirectory();
+      final imagesDir = Directory('${directory.path}/session_images');
+      if (!await imagesDir.exists()) {
+        await imagesDir.create(recursive: true);
       }
-    }
-    
-    // Accept detection and update buffer
-    _dedupBuffer[key] = timestamp;
-    return true;
-  }
-  
-  /// Clean up old entries from dedup buffer
-  void _cleanupDedupBuffer() {
-    final now = DateTime.now();
-    final keysToRemove = <String>[];
-    
-    // Remove entries older than max age
-    _dedupBuffer.forEach((key, timestamp) {
-      final age = now.difference(timestamp).inSeconds;
-      if (age > dedupBufferMaxAgeSeconds) {
-        keysToRemove.add(key);
-      }
-    });
-    
-    for (final key in keysToRemove) {
-      _dedupBuffer.remove(key);
-    }
-    
-    // If still too large, remove oldest entries
-    if (_dedupBuffer.length > dedupBufferMaxSize) {
-      final sortedEntries = _dedupBuffer.entries.toList()
-        ..sort((a, b) => a.value.compareTo(b.value));
       
-      final toRemove = sortedEntries.length - dedupBufferMaxSize;
-      for (int i = 0; i < toRemove; i++) {
-        _dedupBuffer.remove(sortedEntries[i].key);
-      }
+      // Generate filename: session_{sessionId}_frame_{frameNumber}.jpg
+      final filename = 'session_${sessionId}_frame_$frameNumber.jpg';
+      final imagePath = '${imagesDir.path}/$filename';
+      
+      // Copy the image file
+      await File(imagePath).writeAsBytes(await imageFile.readAsBytes());
+      
+      // Cache the path so other detections from same frame reuse it
+      _frameImageCache[frameNumber] = imagePath;
+      
+      debugPrint('Image saved for frame $frameNumber: $imagePath');
+      return imagePath;
+    } catch (e) {
+      debugPrint('Error saving image: $e');
+      return null;
     }
   }
   
-  /// Add a detection (with deduplication)
-  /// Returns true if accepted, false if duplicate
-  bool addDetection({
+  /// Get or save image path for a frame (used to link detections to images)
+  Future<String?> getOrSaveFrameImage(XFile? imageFile, int? frameNumber, String sessionId) async {
+    if (imageFile == null || frameNumber == null) {
+      return null;
+    }
+    
+    // Check cache first
+    if (_frameImageCache.containsKey(frameNumber)) {
+      return _frameImageCache[frameNumber];
+    }
+    
+    // Save image for this frame
+    return await _saveImageFile(imageFile, frameNumber, sessionId);
+  }
+  
+  /// Add a detection (no deduplication - all detections are accepted)
+  /// Returns true (always accepts)
+  Future<bool> addDetection({
     required String sessionId,
     required String objectType,
     required double confidence,
     required List<double> bbox,
-    required double gpsLatitude,
-    required double gpsLongitude,
-    double? gpsAltitude,
-    required double gpsAccuracy,
-    required DateTime gpsTimestamp,
-    double? distanceFromRoad,
-    String? side,
-    double? bearing,
-  }) {
-    // Round GPS coordinates
-    final roundedLat = _roundTo5Decimals(gpsLatitude);
-    final roundedLon = _roundTo5Decimals(gpsLongitude);
+    required double objectLatitude,
+    required double objectLongitude,
+    String? imagePath, // Image path (already saved, just link it)
+  }) async {
+    // Round object GPS coordinates
+    final roundedLat = _roundTo5Decimals(objectLatitude);
+    final roundedLon = _roundTo5Decimals(objectLongitude);
     
-    // Generate dedup key
-    final key = _generateDedupKey(roundedLat, roundedLon, objectType);
     final detectionTime = DateTime.now();
+    final detectionId = _uuid.v4();
     
-    // Check if should accept
-    if (!_shouldAcceptDetection(key, detectionTime)) {
-      // Duplicate detected
-      return false;
-    }
-    
-    // Clean up buffer periodically
-    if (_dedupBuffer.length % 50 == 0) {
-      _cleanupDedupBuffer();
-    }
-    
-    // Create and store detection
+    // Create and store detection (always accept)
     final detection = StoredDetection(
-      detectionId: _uuid.v4(),
+      detectionId: detectionId,
       sessionId: sessionId,
       objectType: objectType,
       confidence: confidence,
       bbox: bbox,
-      gpsLatitude: roundedLat,
-      gpsLongitude: roundedLon,
-      gpsAltitude: gpsAltitude,
-      gpsAccuracy: gpsAccuracy,
-      gpsTimestamp: gpsTimestamp,
-      detectionTimestamp: detectionTime,
-      distanceFromRoad: distanceFromRoad,
-      side: side,
-      bearing: bearing,
+      timestamp: detectionTime,
+      latitude: roundedLat,
+      longitude: roundedLon,
+      imagePath: imagePath, // Link to the image
     );
     
     _acceptedDetections.add(detection);
@@ -218,19 +183,19 @@ class DetectionStorageService extends ChangeNotifier {
     return true;
   }
   
-  /// Clear dedup buffer (called when session starts)
-  void clearDedupBuffer() {
-    _dedupBuffer.clear();
-    debugPrint('Dedup buffer cleared');
+  /// Clear frame image cache (called when session starts)
+  void clearImageCache() {
+    _frameImageCache.clear();
   }
   
-  /// Clear all detections (called when session starts)
+  /// Clear all detections and image cache (called when session starts)
   void clearDetections() {
     _acceptedDetections.clear();
+    clearImageCache();
     notifyListeners();
   }
   
-  /// Save detections to JSON file
+  /// Save detections to GeoJSON file (matching Tree.geojson structure)
   Future<String?> saveSessionToFile(String sessionId, DateTime sessionStartTime) async {
     if (_acceptedDetections.isEmpty) {
       debugPrint('No detections to save');
@@ -247,15 +212,25 @@ class DetectionStorageService extends ChangeNotifier {
           .replaceAll(':', '-')
           .replaceAll('.', '-')
           .substring(0, 19); // YYYY-MM-DDTHH-MM-SS
-      final filename = 'session_${sessionId}_$timestamp.json';
+      final filename = 'session_${sessionId}_$timestamp.geojson';
       final filePath = '$documentsPath/$filename';
       
-      // Prepare JSON data
+      // Convert detections to GeoJSON FeatureCollection format
+      final features = <Map<String, dynamic>>[];
+      for (int i = 0; i < _acceptedDetections.length; i++) {
+        features.add(_acceptedDetections[i].toGeoJsonFeature(i + 1));
+      }
+      
+      // Prepare GeoJSON FeatureCollection (matching Tree.geojson structure)
       final jsonData = {
-        'session_id': sessionId,
-        'timestamp': sessionStartTime.toIso8601String(),
-        'device_id': _deviceId ?? 'unknown-device',
-        'detections': _acceptedDetections.map((d) => d.toJson()).toList(),
+        'type': 'FeatureCollection',
+        'crs': {
+          'type': 'name',
+          'properties': {
+            'name': 'EPSG:4326', // WGS84 (GPS coordinates)
+          },
+        },
+        'features': features,
       };
       
       // Write to file
@@ -272,14 +247,70 @@ class DetectionStorageService extends ChangeNotifier {
     }
   }
   
+  /// Create a zip file containing all images for a session
+  Future<String?> createSessionImagesZip(String sessionId) async {
+    try {
+      final directory = await getApplicationDocumentsDirectory();
+      final imagesDir = Directory('${directory.path}/session_images');
+      
+      if (!await imagesDir.exists()) {
+        debugPrint('Images directory does not exist');
+        return null;
+      }
+      
+      // Find all images for this session
+      final sessionImagePattern = RegExp('^session_${sessionId}_frame_\\d+\\.jpg\$');
+      final imageFiles = <File>[];
+      
+      await for (final entity in imagesDir.list()) {
+        if (entity is File) {
+          final filename = entity.path.split('/').last;
+          if (sessionImagePattern.hasMatch(filename)) {
+            imageFiles.add(entity);
+          }
+        }
+      }
+      
+      if (imageFiles.isEmpty) {
+        debugPrint('No images found for session $sessionId');
+        return null;
+      }
+      
+      // Create zip archive
+      final archive = Archive();
+      
+      for (final imageFile in imageFiles) {
+        final filename = imageFile.path.split('/').last;
+        final imageBytes = await imageFile.readAsBytes();
+        archive.addFile(ArchiveFile(filename, imageBytes.length, imageBytes));
+      }
+      
+      // Save zip file
+      final zipEncoder = ZipEncoder();
+      final zipData = zipEncoder.encode(archive);
+      
+      if (zipData == null) {
+        debugPrint('Failed to encode zip archive');
+        return null;
+      }
+      
+      final zipFilename = 'session_${sessionId}_images.zip';
+      final zipPath = '${directory.path}/$zipFilename';
+      final zipFile = File(zipPath);
+      await zipFile.writeAsBytes(zipData);
+      
+      debugPrint('Created zip file: $zipPath with ${imageFiles.length} images');
+      return zipPath;
+    } catch (e) {
+      debugPrint('Error creating images zip: $e');
+      return null;
+    }
+  }
+  
   /// Get statistics
   Map<String, dynamic> getStatistics() {
     return {
       'accepted_detections': _acceptedDetections.length,
-      'dedup_buffer_size': _dedupBuffer.length,
-      'duplicates_filtered': _dedupBuffer.length > _acceptedDetections.length 
-          ? _dedupBuffer.length - _acceptedDetections.length 
-          : 0,
     };
   }
 }

@@ -199,4 +199,137 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get backendUrlInfo =>
       'تأكد من أن iPhone وجهاز الخادم الخلفي على نفس شبكة Wi-Fi. إذا تغير عنوان IP للكمبيوتر، قم بتحديثه هنا.';
+
+  @override
+  String get offsetSettings => 'إعدادات الإزاحة';
+
+  @override
+  String get offsetSettingsDescription => 'تكوين حسابات إزاحة GPS للكائنات';
+
+  @override
+  String get leftObjectOffset => 'إزاحة الكائن الأيسر (م)';
+
+  @override
+  String get leftObjectOffsetHint => 'مسافة الإزاحة للكائنات على الجانب الأيسر';
+
+  @override
+  String get rightObjectOffset => 'إزاحة الكائن الأيمن (م)';
+
+  @override
+  String get rightObjectOffsetHint =>
+      'مسافة الإزاحة للكائنات على الجانب الأيمن';
+
+  @override
+  String get bearingSource => 'مصدر الاتجاه:';
+
+  @override
+  String get gpsHeading => 'اتجاه GPS';
+
+  @override
+  String get compass => 'البوصلة';
+
+  @override
+  String get manual => 'يدوي';
+
+  @override
+  String get manualBearing => 'الاتجاه اليدوي (0-360°):';
+
+  @override
+  String get saveOffsetSettings => 'حفظ إعدادات الإزاحة';
+
+  @override
+  String get sessions => 'الجلسات';
+
+  @override
+  String get clearAllSessions => 'مسح جميع الجلسات';
+
+  @override
+  String get clearAllSessionsConfirm =>
+      'هل أنت متأكد أنك تريد حذف جميع سجل الجلسات؟';
+
+  @override
+  String get delete => 'حذف';
+
+  @override
+  String get clearAllSessionsTooltip => 'مسح جميع الجلسات';
+
+  @override
+  String get noSessionsYet => 'لا توجد جلسات بعد';
+
+  @override
+  String get noSessionsDescription => 'ابدأ جلسة في صفحة البث لرؤيتها هنا';
+
+  @override
+  String get session => 'جلسة';
+
+  @override
+  String get sessionId => 'معرف الجلسة';
+
+  @override
+  String get startTime => 'وقت البدء';
+
+  @override
+  String get endTime => 'وقت الانتهاء';
+
+  @override
+  String get duration => 'المدة';
+
+  @override
+  String get framesAnalyzed => 'الإطارات المحللة';
+
+  @override
+  String get detectionsReceived => 'الاكتشافات المستلمة';
+
+  @override
+  String get detectionsSaved => 'الاكتشافات المحفوظة';
+
+  @override
+  String get duplicatesFiltered => 'التكرارات المفلترة';
+
+  @override
+  String get file => 'الملف';
+
+  @override
+  String get viewDetectionData => 'عرض بيانات الاكتشاف';
+
+  @override
+  String get close => 'إغلاق';
+
+  @override
+  String get errorReadingSessionFile => 'خطأ في قراءة ملف الرحلة';
+
+  @override
+  String get sessionFileNotFound => 'لم يتم العثور على ملف الرحلة في:';
+
+  @override
+  String get errorLoadingSessionData => 'خطأ في تحميل بيانات الرحلة';
+
+  @override
+  String get sessionStarted => 'تم بدء الرحلة والبث:';
+
+  @override
+  String get sessionSavedSuccessfully => 'تم حفظ الرحلة بنجاح';
+
+  @override
+  String get ok => 'موافق';
+
+  @override
+  String get startSession => 'بدء الرحلة';
+
+  @override
+  String get stopSave => 'إيقاف + حفظ';
+
+  @override
+  String get detections => 'الاكتشافات';
+
+  @override
+  String totalDetections(int count) {
+    return 'الإجمالي: $count اكتشاف';
+  }
+
+  @override
+  String get noDetectionsInSession => 'لا توجد اكتشافات في هذه الرحلة';
+
+  @override
+  String get gps => 'GPS:';
 }

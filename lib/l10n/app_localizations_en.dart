@@ -200,4 +200,139 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get backendUrlInfo =>
       'Make sure your iPhone and backend computer are on the same Wi-Fi network. If your computer\'s IP address changes, update it here.';
+
+  @override
+  String get offsetSettings => 'Offset Settings';
+
+  @override
+  String get offsetSettingsDescription =>
+      'Configure object GPS offset calculations';
+
+  @override
+  String get leftObjectOffset => 'Left Object Offset (m)';
+
+  @override
+  String get leftObjectOffsetHint => 'Offset distance for objects on left side';
+
+  @override
+  String get rightObjectOffset => 'Right Object Offset (m)';
+
+  @override
+  String get rightObjectOffsetHint =>
+      'Offset distance for objects on right side';
+
+  @override
+  String get bearingSource => 'Bearing Source:';
+
+  @override
+  String get gpsHeading => 'GPS Heading';
+
+  @override
+  String get compass => 'Compass';
+
+  @override
+  String get manual => 'Manual';
+
+  @override
+  String get manualBearing => 'Manual Bearing (0-360°):';
+
+  @override
+  String get saveOffsetSettings => 'Save Offset Settings';
+
+  @override
+  String get sessions => 'Sessions';
+
+  @override
+  String get clearAllSessions => 'Clear All Sessions';
+
+  @override
+  String get clearAllSessionsConfirm =>
+      'Are you sure you want to delete all session history?';
+
+  @override
+  String get delete => 'Delete';
+
+  @override
+  String get clearAllSessionsTooltip => 'Clear all sessions';
+
+  @override
+  String get noSessionsYet => 'No sessions yet';
+
+  @override
+  String get noSessionsDescription =>
+      'Start a session in the Stream page to see it here';
+
+  @override
+  String get session => 'Session';
+
+  @override
+  String get sessionId => 'Session ID';
+
+  @override
+  String get startTime => 'Start Time';
+
+  @override
+  String get endTime => 'End Time';
+
+  @override
+  String get duration => 'Duration';
+
+  @override
+  String get framesAnalyzed => 'Frames Analyzed';
+
+  @override
+  String get detectionsReceived => 'Detections Received';
+
+  @override
+  String get detectionsSaved => 'Detections Saved';
+
+  @override
+  String get duplicatesFiltered => 'Duplicates Filtered';
+
+  @override
+  String get file => 'File';
+
+  @override
+  String get viewDetectionData => 'View Detection Data';
+
+  @override
+  String get close => 'Close';
+
+  @override
+  String get errorReadingSessionFile => 'Error reading session file';
+
+  @override
+  String get sessionFileNotFound => 'Session file not found at:';
+
+  @override
+  String get errorLoadingSessionData => 'Error loading session data';
+
+  @override
+  String get sessionStarted => 'Session started and streaming:';
+
+  @override
+  String get sessionSavedSuccessfully => 'Session saved successfully';
+
+  @override
+  String get ok => 'OK';
+
+  @override
+  String get startSession => 'Start Session';
+
+  @override
+  String get stopSave => 'Stop + Save';
+
+  @override
+  String get detections => 'Detections';
+
+  @override
+  String totalDetections(int count) {
+    return 'Total: $count detections';
+  }
+
+  @override
+  String get noDetectionsInSession => 'No detections in this session';
+
+  @override
+  String get gps => 'GPS:';
 }

@@ -253,5 +253,186 @@
   "backendUrlInfo": "Make sure your iPhone and backend computer are on the same Wi-Fi network. If your computer's IP address changes, update it here.",
   "@backendUrlInfo": {
     "description": "Information about backend URL configuration"
+  },
+  "offsetSettings": "Offset Settings",
+  "@offsetSettings": {
+    "description": "Offset settings section title"
+  },
+  "offsetSettingsDescription": "Configure object GPS offset calculations",
+  "@offsetSettingsDescription": {
+    "description": "Description for offset settings section"
+  },
+  "leftObjectOffset": "Left Object Offset (m)",
+  "@leftObjectOffset": {
+    "description": "Left object offset input label"
+  },
+  "leftObjectOffsetHint": "Offset distance for objects on left side",
+  "@leftObjectOffsetHint": {
+    "description": "Hint text for left object offset"
+  },
+  "rightObjectOffset": "Right Object Offset (m)",
+  "@rightObjectOffset": {
+    "description": "Right object offset input label"
+  },
+  "rightObjectOffsetHint": "Offset distance for objects on right side",
+  "@rightObjectOffsetHint": {
+    "description": "Hint text for right object offset"
+  },
+  "bearingSource": "Bearing Source:",
+  "@bearingSource": {
+    "description": "Bearing source label"
+  },
+  "gpsHeading": "GPS Heading",
+  "@gpsHeading": {
+    "description": "GPS heading option"
+  },
+  "compass": "Compass",
+  "@compass": {
+    "description": "Compass option"
+  },
+  "manual": "Manual",
+  "@manual": {
+    "description": "Manual option"
+  },
+  "manualBearing": "Manual Bearing (0-360°):",
+  "@manualBearing": {
+    "description": "Manual bearing label"
+  },
+  "saveOffsetSettings": "Save Offset Settings",
+  "@saveOffsetSettings": {
+    "description": "Save offset settings button"
+  },
+  "sessions": "Sessions",
+  "@sessions": {
+    "description": "Sessions page title"
+  },
+  "clearAllSessions": "Clear All Sessions",
+  "@clearAllSessions": {
+    "description": "Clear all sessions dialog title"
+  },
+  "clearAllSessionsConfirm": "Are you sure you want to delete all session history?",
+  "@clearAllSessionsConfirm": {
+    "description": "Clear all sessions confirmation message"
+  },
+  "delete": "Delete",
+  "@delete": {
+    "description": "Delete button"
+  },
+  "clearAllSessionsTooltip": "Clear all sessions",
+  "@clearAllSessionsTooltip": {
+    "description": "Tooltip for clear all sessions button"
+  },
+  "noSessionsYet": "No sessions yet",
+  "@noSessionsYet": {
+    "description": "Message when no sessions exist"
+  },
+  "noSessionsDescription": "Start a session in the Stream page to see it here",
+  "@noSessionsDescription": {
+    "description": "Description when no sessions exist"
+  },
+  "session": "Session",
+  "@session": {
+    "description": "Session label"
+  },
+  "sessionId": "Session ID",
+  "@sessionId": {
+    "description": "Session ID label"
+  },
+  "startTime": "Start Time",
+  "@startTime": {
+    "description": "Start time label"
+  },
+  "endTime": "End Time",
+  "@endTime": {
+    "description": "End time label"
+  },
+  "duration": "Duration",
+  "@duration": {
+    "description": "Duration label"
+  },
+  "framesAnalyzed": "Frames Analyzed",
+  "@framesAnalyzed": {
+    "description": "Frames analyzed label"
+  },
+  "framesSent": "Frames Sent",
+  "@framesSent": {
+    "description": "Frames sent label"
+  },
+  "detectionsReceived": "Detections Received",
+  "@detectionsReceived": {
+    "description": "Detections received label"
+  },
+  "detectionsSaved": "Detections Saved",
+  "@detectionsSaved": {
+    "description": "Detections saved label"
+  },
+  "duplicatesFiltered": "Duplicates Filtered",
+  "@duplicatesFiltered": {
+    "description": "Duplicates filtered label"
+  },
+  "file": "File",
+  "@file": {
+    "description": "File label"
+  },
+  "viewDetectionData": "View Detection Data",
+  "@viewDetectionData": {
+    "description": "View detection data button"
+  },
+  "close": "Close",
+  "@close": {
+    "description": "Close button"
+  },
+  "errorReadingSessionFile": "Error reading session file",
+  "@errorReadingSessionFile": {
+    "description": "Error message when reading session file fails"
+  },
+  "sessionFileNotFound": "Session file not found at:",
+  "@sessionFileNotFound": {
+    "description": "Error message when session file not found"
+  },
+  "errorLoadingSessionData": "Error loading session data",
+  "@errorLoadingSessionData": {
+    "description": "Error message when loading session data fails"
+  },
+  "sessionStarted": "Session started and streaming:",
+  "@sessionStarted": {
+    "description": "Message when session starts"
+  },
+  "sessionSavedSuccessfully": "Session saved successfully",
+  "@sessionSavedSuccessfully": {
+    "description": "Success message when session is saved"
+  },
+  "ok": "OK",
+  "@ok": {
+    "description": "OK button"
+  },
+  "startSession": "Start Session",
+  "@startSession": {
+    "description": "Start session button"
+  },
+  "stopSave": "Stop + Save",
+  "@stopSave": {
+    "description": "Stop and save button"
+  },
+  "detections": "Detections",
+  "@detections": {
+    "description": "Detections label"
+  },
+  "totalDetections": "Total: {count} detections",
+  "@totalDetections": {
+    "description": "Total detections count",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noDetectionsInSession": "No detections in this session",
+  "@noDetectionsInSession": {
+    "description": "Message when no detections in session"
+  },
+  "gps": "GPS:",
+  "@gps": {
+    "description": "GPS label"
   }
 }

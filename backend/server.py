@@ -10,6 +10,8 @@ import numpy as np
 from datetime import datetime
 import logging
 from werkzeug.utils import secure_filename
+import math
+from coordinate_calculator import offset_gps
 
 # Try to import torch for GPU support (optional)
 try:
@@ -39,7 +41,7 @@ CORS(app)  # Enable CORS for Flutter app
 
 # YOLO Model - loaded at startup
 yolo_model = None
-MODEL_PATH = 'models/best.pt'  # Relative to backend directory
+MODEL_PATH = 'models/yolov8s_best.pt'  # Relative to backend directory
 
 # Log GPU status
 if TORCH_AVAILABLE:
@@ -112,6 +114,11 @@ def receive_frame():
         gps_accuracy = float(request.form.get('gps_accuracy', 0))
         gps_timestamp = request.form.get('gps_timestamp', datetime.now().isoformat())
         
+        # Get bearing and offset values
+        bearing = float(request.form.get('bearing', 0.0))  # Vehicle heading in degrees
+        left_offset_m = float(request.form.get('left_offset_m', 6.0))  # Default 6m
+        right_offset_m = float(request.form.get('right_offset_m', 2.0))  # Default 2m
+        
         # Prepare GPS data dict
         gps_data = {
             'latitude': gps_lat,
@@ -137,7 +144,10 @@ def receive_frame():
             frame,
             gps_data=gps_data,
             image_width=image_width,
-            image_height=image_height
+            image_height=image_height,
+            bearing=bearing,
+            left_offset_m=left_offset_m,
+            right_offset_m=right_offset_m
         )
         
         processing_time = (time.time() - start_time) * 1000  # Convert to ms
@@ -172,7 +182,10 @@ def process_frame_with_gpu(
     frame,
     gps_data=None,
     image_width=None,
-    image_height=None
+    image_height=None,
+    bearing=0.0,
+    left_offset_m=6.0,
+    right_offset_m=2.0
 ):
     """
     Process video frame using YOLO model for street asset detection.
@@ -181,10 +194,14 @@ def process_frame_with_gpu(
         frame: OpenCV image (numpy array) in BGR format
         gps_data: Dict with latitude, longitude, accuracy, timestamp
         image_width, image_height: Image dimensions
+        bearing: Vehicle heading in degrees (0-360)
+        left_offset_m: Offset distance in meters for left side objects
+        right_offset_m: Offset distance in meters for right side objects
     
     Returns:
-        List of detections with bounding boxes, object types, and confidence
-        Format: [{'bbox': [x1, y1, x2, y2], 'object_type': str, 'confidence': float}, ...]
+        List of detections with bounding boxes, object types, confidence, and object GPS coordinates
+        Format: [{'bbox': [x1, y1, x2, y2], 'object_type': str, 'confidence': float, 
+                 'object_latitude': float, 'object_longitude': float}, ...]
     """
     try:
         if yolo_model is None:
@@ -231,11 +248,66 @@ def process_frame_with_gpu(
                             float(y2 / frame_height)   # y2 normalized
                     ]
                     
-                    # New simplified detection format
+                    # Calculate side: left or right based on bounding box center vs image center
+                    bbox_center_x = (x1 + x2) / 2.0
+                    image_center_x = frame_width / 2.0
+                    is_left_side = bbox_center_x < image_center_x
+                    
+                    # Calculate perpendicular offset based on bearing
+                    # Bearing is in degrees, convert to radians
+                    bearing_rad = math.radians(bearing)
+                    
+                    # Determine offset distance based on side
+                    offset_distance = left_offset_m if is_left_side else right_offset_m
+                    
+                    # Calculate perpendicular offset (perpendicular to bearing direction)
+                    # For right side: offset to the right of bearing
+                    # For left side: offset to the left of bearing
+                    if is_left_side:
+                        # Left side: offset to the left (negative east, positive north)
+                        offset_north = offset_distance * math.sin(bearing_rad)
+                        offset_east = -offset_distance * math.cos(bearing_rad)
+                    else:
+                        # Right side: offset to the right (positive east, negative north)
+                        offset_north = -offset_distance * math.sin(bearing_rad)
+                        offset_east = offset_distance * math.cos(bearing_rad)
+                    
+                    # Calculate object GPS coordinates using offset
+                    # Skip detection if GPS data is invalid (don't return detections with invalid GPS)
+                    if not gps_data or 'latitude' not in gps_data or 'longitude' not in gps_data:
+                        logger.warning("GPS data missing, skipping detection")
+                        continue
+                    
+                    device_lat = gps_data['latitude']
+                    device_lon = gps_data['longitude']
+                    
+                    # Validate GPS coordinates are reasonable (not 0.0, 0.0 which is invalid)
+                    if device_lat == 0.0 and device_lon == 0.0:
+                        logger.warning("Invalid GPS coordinates (0.0, 0.0), skipping detection")
+                        continue
+                    
+                    # Validate GPS coordinates are within valid range
+                    if not (-90 <= device_lat <= 90) or not (-180 <= device_lon <= 180):
+                        logger.warning(f"GPS coordinates out of range: ({device_lat}, {device_lon}), skipping detection")
+                        continue
+                    
+                    try:
+                        object_lat, object_lon = offset_gps(device_lat, device_lon, offset_north, offset_east)
+                        
+                        # Round to 5 decimals (same as frontend rounding)
+                        object_lat = round(object_lat, 5)
+                        object_lon = round(object_lon, 5)
+                    except Exception as e:
+                        logger.error(f"Failed to calculate object GPS: {e}, skipping detection")
+                        continue
+                    
+                    # Detection format with object GPS coordinates
                     detection = {
                         'bbox': bbox_normalized,
                         'object_type': class_name,
-                        'confidence': round(confidence, 3)
+                        'confidence': round(confidence, 3),
+                        'object_latitude': object_lat,
+                        'object_longitude': object_lon
                     }
                     
                     detections.append(detection)

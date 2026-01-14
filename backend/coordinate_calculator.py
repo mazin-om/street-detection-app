@@ -27,15 +27,32 @@ def offset_gps(lat, lon, offset_north_m, offset_east_m):
     
     # Convert to radians
     lat_rad = math.radians(lat)
-    lon_rad = math.radians(lon)
     
-    # Calculate offsets
+    # Validate latitude to avoid division by zero at poles
+    if abs(lat) >= 90.0:
+        raise ValueError(f"Invalid latitude: {lat} (must be between -90 and 90 degrees)")
+    
+    # Calculate latitude offset (constant regardless of latitude)
+    # 1 degree of latitude ≈ 111km everywhere
     dlat = offset_north_m / R
-    dlon = offset_east_m / (R * math.cos(lat_rad))
+    
+    # Calculate longitude offset (varies with latitude)
+    # At equator: cos(0) = 1, normal conversion
+    # At higher latitudes: cos(lat) < 1, so same meter offset = larger degree change
+    # This accounts for longitude lines converging toward poles
+    cos_lat = math.cos(lat_rad)
+    if abs(cos_lat) < 1e-10:  # Near poles, avoid division by zero
+        raise ValueError(f"Latitude too close to pole: {lat} (longitude calculation invalid)")
+    
+    dlon = offset_east_m / (R * cos_lat)
     
     # New coordinates
     new_lat = lat + math.degrees(dlat)
     new_lon = lon + math.degrees(dlon)
+    
+    # Validate output coordinates
+    if not (-90 <= new_lat <= 90) or not (-180 <= new_lon <= 180):
+        raise ValueError(f"Calculated coordinates out of range: ({new_lat}, {new_lon})")
     
     return new_lat, new_lon
 

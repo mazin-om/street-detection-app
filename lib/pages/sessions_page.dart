@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:street_detection/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:cross_file/cross_file.dart';
 import 'dart:convert';
 import 'dart:io';
 import '../services/sessions_service.dart';
@@ -37,14 +39,14 @@ class _SessionsPageState extends State<SessionsPage> {
           framesSent: streamService.framesSent,
           detectionsReceived: streamService.detectionsReceived,
           detectionsSaved: detectionStorage.acceptedCount,
-          duplicatesFiltered: detectionStorage.duplicatesFiltered,
+          duplicatesFiltered: 0,
         );
       });
     }
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Sessions'),
+        title: Text(l10n?.sessions ?? 'Sessions'),
         actions: [
           if (sessionsService.sessions.isNotEmpty)
             IconButton(
@@ -53,17 +55,17 @@ class _SessionsPageState extends State<SessionsPage> {
                 final confirmed = await showDialog<bool>(
                   context: context,
                   builder: (context) => AlertDialog(
-                    title: const Text('Clear All Sessions'),
-                    content: const Text('Are you sure you want to delete all session history?'),
+                    title: Text(l10n?.clearAllSessions ?? 'Clear All Sessions'),
+                    content: Text(l10n?.clearAllSessionsConfirm ?? 'Are you sure you want to delete all session history?'),
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.pop(context, false),
-                        child: const Text('Cancel'),
+                        child: Text(l10n?.cancel ?? 'Cancel'),
                       ),
                       TextButton(
                         onPressed: () => Navigator.pop(context, true),
                         style: TextButton.styleFrom(foregroundColor: Colors.red),
-                        child: const Text('Delete'),
+                        child: Text(l10n?.delete ?? 'Delete'),
                       ),
                     ],
                   ),
@@ -72,7 +74,7 @@ class _SessionsPageState extends State<SessionsPage> {
                   await sessionsService.clearAllSessions();
                 }
               },
-              tooltip: 'Clear all sessions',
+              tooltip: l10n?.clearAllSessionsTooltip ?? 'Clear all sessions',
             ),
         ],
       ),
@@ -84,14 +86,14 @@ class _SessionsPageState extends State<SessionsPage> {
                   Icon(Icons.history, size: 64, color: Colors.grey[400]),
                   const SizedBox(height: 16),
                   Text(
-                    'No sessions yet',
+                    l10n?.noSessionsYet ?? 'No sessions yet',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           color: Colors.grey[600],
                         ),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Start a session in the Stream page to see it here',
+                    l10n?.noSessionsDescription ?? 'Start a session in the Stream page to see it here',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: Colors.grey[500],
                         ),
@@ -112,7 +114,7 @@ class _SessionsPageState extends State<SessionsPage> {
                       color: session.isActive ? Colors.green : Colors.grey,
                     ),
                     title: Text(
-                      'Session ${session.sessionId.substring(0, 8)}...',
+                      '${l10n?.session ?? 'Session'} ${session.sessionId.substring(0, 8)}...',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     subtitle: Text(
@@ -126,9 +128,9 @@ class _SessionsPageState extends State<SessionsPage> {
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(color: Colors.green),
                             ),
-                            child: const Text(
-                              'Active',
-                              style: TextStyle(
+                            child: Text(
+                              l10n?.active ?? 'Active',
+                              style: const TextStyle(
                                 color: Colors.green,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 12,
@@ -142,26 +144,56 @@ class _SessionsPageState extends State<SessionsPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _buildStatRow('Session ID', '${session.sessionId.substring(0, 8)}...${session.sessionId.substring(session.sessionId.length - 4)}', Colors.blue),
+                            _buildStatRow(l10n?.sessionId ?? 'Session ID', '${session.sessionId.substring(0, 8)}...${session.sessionId.substring(session.sessionId.length - 4)}', Colors.blue),
                             const Divider(),
-                            _buildStatRow('Start Time', _formatDateTime(session.startTime), Colors.grey[700]!),
+                            _buildStatRow(l10n?.startTime ?? 'Start Time', _formatDateTime(session.startTime), Colors.grey[700]!),
                             if (session.endTime != null)
-                              _buildStatRow('End Time', _formatDateTime(session.endTime!), Colors.grey[700]!),
-                            _buildStatRow('Duration', session.durationString, Colors.grey[700]!),
+                              _buildStatRow(l10n?.endTime ?? 'End Time', _formatDateTime(session.endTime!), Colors.grey[700]!),
+                            _buildStatRow(l10n?.duration ?? 'Duration', session.durationString, Colors.grey[700]!),
                             const Divider(),
-                            _buildStatRow('Frames Analyzed', '${session.framesAnalyzed}', Colors.blue),
-                            _buildStatRow('Frames Sent', '${session.framesSent}', Colors.blue),
-                            _buildStatRow('Detections Received', '${session.detectionsReceived}', Colors.orange),
-                            _buildStatRow('Detections Saved', '${session.detectionsSaved}', Colors.green),
-                            _buildStatRow('Duplicates Filtered', '${session.duplicatesFiltered}', Colors.grey),
+                            _buildStatRow(l10n?.framesAnalyzed ?? 'Frames Analyzed', '${session.framesAnalyzed}', Colors.blue),
+                            _buildStatRow(l10n?.framesSent ?? 'Frames Sent', '${session.framesSent}', Colors.blue),
+                            _buildStatRow(l10n?.detectionsReceived ?? 'Detections Received', '${session.detectionsReceived}', Colors.orange),
+                            _buildStatRow(l10n?.detectionsSaved ?? 'Detections Saved', '${session.detectionsSaved}', Colors.green),
                             if (session.filePath != null) ...[
                               const Divider(),
-                              _buildStatRow('File', _getFileName(session.filePath!), Colors.grey[700]!),
+                              _buildStatRow(l10n?.file ?? 'File', _getFileName(session.filePath!), Colors.grey[700]!),
                               const SizedBox(height: 8),
-                              ElevatedButton.icon(
-                                onPressed: () => _loadSessionData(context, session.filePath!),
-                                icon: const Icon(Icons.visibility),
-                                label: const Text('View Detection Data'),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      onPressed: () => _loadSessionData(context, session.filePath!),
+                                      icon: const Icon(Icons.visibility),
+                                      label: Text(l10n?.viewDetectionData ?? 'View Detection Data'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      onPressed: session.filePath != null
+                                          ? () async {
+                                              try {
+                                                await _downloadSession(context, session.sessionId, session.filePath!);
+                                              } catch (e) {
+                                                debugPrint('Error in download button: $e');
+                                                if (context.mounted) {
+                                                  ScaffoldMessenger.of(context).showSnackBar(
+                                                    SnackBar(content: Text('Error: ${e.toString()}')),
+                                                  );
+                                                }
+                                              }
+                                            }
+                                          : null,
+                                      icon: const Icon(Icons.download),
+                                      label: const Text('Download'),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: Colors.blue,
+                                        foregroundColor: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ],
@@ -224,6 +256,7 @@ class _SessionsPageState extends State<SessionsPage> {
   }
 
   Future<void> _loadSessionData(BuildContext context, String filePath) async {
+    final l10n = AppLocalizations.of(context);
     try {
       final file = File(filePath);
       
@@ -254,9 +287,9 @@ class _SessionsPageState extends State<SessionsPage> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'Detections',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                        Text(
+                          l10n?.detections ?? 'Detections',
+                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                         ),
                         IconButton(
                           icon: const Icon(Icons.close),
@@ -266,7 +299,7 @@ class _SessionsPageState extends State<SessionsPage> {
                     ),
                     const Divider(),
                     Text(
-                      'Total: ${detections.length} detections',
+                      (l10n?.totalDetections as String? ?? 'Total: {count} detections').replaceAll('{count}', detections.length.toString()),
                       style: TextStyle(color: Colors.grey[600], fontSize: 14),
                     ),
                     const SizedBox(height: 8),
@@ -274,7 +307,7 @@ class _SessionsPageState extends State<SessionsPage> {
                       child: detections.isEmpty
                           ? Center(
                               child: Text(
-                                'No detections in this session',
+                                l10n?.noDetectionsInSession ?? 'No detections in this session',
                                 style: TextStyle(color: Colors.grey[600]),
                               ),
                             )
@@ -334,7 +367,7 @@ class _SessionsPageState extends State<SessionsPage> {
                                         if (lat != null && lon != null) ...[
                                           const SizedBox(height: 8),
                                           Text(
-                                            'GPS: ${lat.toStringAsFixed(5)}, ${lon.toStringAsFixed(5)}',
+                                            '${l10n?.gps ?? 'GPS'}: ${lat.toStringAsFixed(5)}, ${lon.toStringAsFixed(5)}',
                                             style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                                           ),
                                         ],
@@ -365,7 +398,7 @@ class _SessionsPageState extends State<SessionsPage> {
           debugPrint('Error reading/parsing file: $e');
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Error reading session file: $e')),
+              SnackBar(content: Text('${l10n?.errorReadingSessionFile ?? 'Error reading session file'}: $e')),
             );
           }
         }
@@ -374,7 +407,7 @@ class _SessionsPageState extends State<SessionsPage> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Session file not found at:\n${_getFileName(filePath)}'),
+              content: Text('${l10n?.sessionFileNotFound ?? 'Session file not found at'}: ${_getFileName(filePath)}'),
               duration: const Duration(seconds: 4),
             ),
           );
@@ -384,7 +417,87 @@ class _SessionsPageState extends State<SessionsPage> {
       debugPrint('Error loading session data: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error loading session data: $e')),
+          SnackBar(content: Text('${l10n?.errorLoadingSessionData ?? 'Error loading session data'}: $e')),
+        );
+      }
+    }
+  }
+  
+  Future<void> _downloadSession(BuildContext context, String sessionId, String geojsonPath) async {
+    if (!context.mounted) return;
+    
+    final l10n = AppLocalizations.of(context);
+    final detectionStorage = Provider.of<DetectionStorageService>(context, listen: false);
+    
+    try {
+      // Show loading indicator
+      if (!context.mounted) return;
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => const Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+      
+      // Create zip of images
+      final zipPath = await detectionStorage.createSessionImagesZip(sessionId);
+      
+      // Close loading dialog
+      if (context.mounted) {
+        Navigator.pop(context);
+      }
+      
+      if (!context.mounted) return;
+      
+      if (zipPath == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n?.errorLoadingSessionData ?? 'No images found for this session')),
+        );
+        return;
+      }
+      
+      // Verify files exist before sharing
+      final geojsonFile = File(geojsonPath);
+      final zipFile = File(zipPath);
+      
+      if (!await geojsonFile.exists()) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('GeoJSON file not found')),
+          );
+        }
+        return;
+      }
+      
+      if (!await zipFile.exists()) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Images zip file not found')),
+          );
+        }
+        return;
+      }
+      
+      // Share both files using share_plus
+      if (context.mounted) {
+        await Share.shareXFiles(
+          [XFile(geojsonPath), XFile(zipPath)],
+          subject: 'Session $sessionId - GeoJSON and Images',
+          text: 'Session data: GeoJSON file and images zip',
+        );
+      }
+    } catch (e, stackTrace) {
+      debugPrint('Error downloading session: $e');
+      debugPrint('Stack trace: $stackTrace');
+      if (context.mounted) {
+        try {
+          Navigator.pop(context);
+        } catch (_) {
+          // Dialog might not be open
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: ${e.toString()}')),
         );
       }
     }
