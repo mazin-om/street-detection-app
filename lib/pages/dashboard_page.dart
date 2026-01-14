@@ -130,12 +130,12 @@ class _DashboardPageState extends State<DashboardPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Sessions',
+                              l10n.sessions,
                               style: Theme.of(context).textTheme.headlineSmall,
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'View all detection sessions and their data',
+                              l10n.sessionsDescription,
                               style: Theme.of(context).textTheme.bodyMedium,
                             ),
                           ],

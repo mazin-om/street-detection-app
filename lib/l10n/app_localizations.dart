@@ -542,6 +542,12 @@ abstract class AppLocalizations {
   /// **'Sessions'**
   String get sessions;
 
+  /// Description for sessions card
+  ///
+  /// In en, this message translates to:
+  /// **'View all detection sessions and their data'**
+  String get sessionsDescription;
+
   /// Clear all sessions dialog title
   ///
   /// In en, this message translates to:
@@ -721,6 +727,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'GPS:'**
   String get gps;
+
+  /// Timestamp label
+  ///
+  /// In en, this message translates to:
+  /// **'Timestamp'**
+  String get timestamp;
 }
 
 class _AppLocalizationsDelegate

@@ -73,7 +73,8 @@
   "manual": "يدوي",
   "manualBearing": "الاتجاه اليدوي (0-360°):",
   "saveOffsetSettings": "حفظ إعدادات الإزاحة",
-  "sessions": "الجلسات",
+  "sessions": "الرحلات",
+  "sessionsDescription": "عرض جميع رحلات الكشف وبياناتها",
   "clearAllSessions": "مسح جميع الجلسات",
   "clearAllSessionsConfirm": "هل أنت متأكد أنك تريد حذف جميع سجل الجلسات؟",
   "delete": "حذف",
@@ -103,5 +104,6 @@
   "detections": "الاكتشافات",
   "totalDetections": "الإجمالي: {count} اكتشاف",
   "noDetectionsInSession": "لا توجد اكتشافات في هذه الرحلة",
-  "gps": "GPS:"
+  "gps": "GPS:",
+  "timestamp": "الطابع الزمني"
 }

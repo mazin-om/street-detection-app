@@ -6,6 +6,8 @@ import 'package:share_plus/share_plus.dart';
 import 'package:cross_file/cross_file.dart';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:path_provider/path_provider.dart';
 import '../services/sessions_service.dart';
 import '../services/session_manager.dart';
 import '../services/stream_service.dart';
@@ -163,7 +165,21 @@ class _SessionsPageState extends State<SessionsPage> {
                                 children: [
                                   Expanded(
                                     child: ElevatedButton.icon(
-                                      onPressed: () => _loadSessionData(context, session.filePath!),
+                                      onPressed: () {
+                                        final localizations = AppLocalizations.of(context);
+                                        if (session.detectionsSaved == 0) {
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(
+                                                content: Text(localizations?.noDetectionsInSession ?? 'No detections in this session'),
+                                                duration: const Duration(seconds: 2),
+                                              ),
+                                            );
+                                          }
+                                        } else if (session.filePath != null) {
+                                          _loadSessionData(context, session.filePath!);
+                                        }
+                                      },
                                       icon: const Icon(Icons.visibility),
                                       label: Text(l10n?.viewDetectionData ?? 'View Detection Data'),
                                     ),
@@ -173,6 +189,18 @@ class _SessionsPageState extends State<SessionsPage> {
                                     child: ElevatedButton.icon(
                                       onPressed: session.filePath != null
                                           ? () async {
+                                              final localizations = AppLocalizations.of(context);
+                                              if (session.detectionsSaved == 0) {
+                                                if (context.mounted) {
+                                                  ScaffoldMessenger.of(context).showSnackBar(
+                                                    SnackBar(
+                                                      content: Text(localizations?.noDetectionsInSession ?? 'No detections in this session'),
+                                                      duration: const Duration(seconds: 2),
+                                                    ),
+                                                  );
+                                                }
+                                                return;
+                                              }
                                               try {
                                                 await _downloadSession(context, session.sessionId, session.filePath!);
                                               } catch (e) {
@@ -254,7 +282,140 @@ class _SessionsPageState extends State<SessionsPage> {
     return '${dateTime.year}-${dateTime.month.toString().padLeft(2, '0')}-${dateTime.day.toString().padLeft(2, '0')} '
         '${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}:${dateTime.second.toString().padLeft(2, '0')}';
   }
-
+  
+  String _formatTimestamp(DateTime dateTime) {
+    final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${dateTime.day} ${months[dateTime.month - 1]} ${dateTime.year}';
+  }
+  
+  Future<void> _showDetectionImage(
+    BuildContext context,
+    String imagePath,
+    List<dynamic> bbox,
+    String objectType,
+    double confidence,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    
+    // Get documents directory to construct full path
+    final directory = await getApplicationDocumentsDirectory();
+    final fullImagePath = imagePath.startsWith('/')
+        ? imagePath
+        : '${directory.path}/$imagePath';
+    
+    final imageFile = File(fullImagePath);
+    if (!await imageFile.exists()) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Image file not found')),
+        );
+      }
+      return;
+    }
+    
+    // Load image to get dimensions
+    final imageBytes = await imageFile.readAsBytes();
+    final codec = await ui.instantiateImageCodec(imageBytes);
+    final frame = await codec.getNextFrame();
+    final imageWidth = frame.image.width.toDouble();
+    final imageHeight = frame.image.height.toDouble();
+    frame.image.dispose();
+    
+    // Parse bounding box (normalized [x1, y1, x2, y2])
+    final x1 = (bbox[0] as num).toDouble();
+    final y1 = (bbox[1] as num).toDouble();
+    final x2 = (bbox[2] as num).toDouble();
+    final y2 = (bbox[3] as num).toDouble();
+    
+    if (context.mounted) {
+      showDialog(
+        context: context,
+        builder: (context) => Dialog(
+          child: Container(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.of(context).size.width * 0.9,
+              maxHeight: MediaQuery.of(context).size.height * 0.9,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Header
+                Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              objectType,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            Text(
+                              '${(confidence * 100).toStringAsFixed(1)}% confidence',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: Colors.grey[600],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(),
+                // Image with bounding box
+                Expanded(
+                  child: Container(
+                    color: Colors.black,
+                    child: Center(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          return Stack(
+                            children: [
+                              Image.file(
+                                imageFile,
+                                fit: BoxFit.contain,
+                                width: constraints.maxWidth,
+                                height: constraints.maxHeight,
+                              ),
+                              Positioned.fill(
+                                child: CustomPaint(
+                                  painter: BoundingBoxPainter(
+                                    x1: x1,
+                                    y1: y1,
+                                    x2: x2,
+                                    y2: y2,
+                                    imageWidth: imageWidth,
+                                    imageHeight: imageHeight,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+  }
+  
   Future<void> _loadSessionData(BuildContext context, String filePath) async {
     final l10n = AppLocalizations.of(context);
     try {
@@ -268,7 +429,8 @@ class _SessionsPageState extends State<SessionsPage> {
         try {
           final content = await file.readAsString();
           final data = jsonDecode(content) as Map<String, dynamic>;
-          final detections = data['detections'] as List<dynamic>? ?? [];
+          // GeoJSON format: detections are in 'features' array
+          final detections = data['features'] as List<dynamic>? ?? [];
           
           if (mounted) {
           showDialog(
@@ -299,7 +461,7 @@ class _SessionsPageState extends State<SessionsPage> {
                     ),
                     const Divider(),
                     Text(
-                      (l10n?.totalDetections as String? ?? 'Total: {count} detections').replaceAll('{count}', detections.length.toString()),
+                      l10n?.totalDetections(detections.length) ?? 'Total: ${detections.length} detections',
                       style: TextStyle(color: Colors.grey[600], fontSize: 14),
                     ),
                     const SizedBox(height: 8),
@@ -315,63 +477,91 @@ class _SessionsPageState extends State<SessionsPage> {
                               shrinkWrap: true,
                               itemCount: detections.length,
                               itemBuilder: (context, index) {
-                                final detection = detections[index] as Map<String, dynamic>;
-                                final objectType = detection['object_type'] as String? ?? 'unknown';
-                                final confidence = (detection['confidence'] as num?)?.toDouble() ?? 0.0;
-                                final gps = detection['gps'] as Map<String, dynamic>?;
-                                final lat = gps?['latitude'] as num?;
-                                final lon = gps?['longitude'] as num?;
+                                final feature = detections[index] as Map<String, dynamic>;
+                                final properties = feature['properties'] as Map<String, dynamic>? ?? {};
+                                final geometry = feature['geometry'] as Map<String, dynamic>? ?? {};
+                                final coordinates = geometry['coordinates'] as List<dynamic>? ?? [];
+                                
+                                final objectType = properties['Name'] as String? ?? 'unknown';
+                                final confidence = (properties['confidence'] as num?)?.toDouble() ?? 0.0;
+                                // GeoJSON uses [longitude, latitude] order
+                                final lon = coordinates.isNotEmpty ? (coordinates[0] as num?) : null;
+                                final lat = coordinates.length > 1 ? (coordinates[1] as num?) : null;
+                                final timestampStr = properties['timestamp'] as String?;
+                                DateTime? timestamp;
+                                if (timestampStr != null) {
+                                  try {
+                                    timestamp = DateTime.parse(timestampStr);
+                                  } catch (e) {
+                                    debugPrint('Error parsing timestamp: $e');
+                                  }
+                                }
+                                
+                                final imagePath = properties['image_path'] as String?;
+                                final bbox = properties['bbox'] as List<dynamic>?;
                                 
                                 return Card(
                                   margin: const EdgeInsets.only(bottom: 8),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(12.0),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                              decoration: BoxDecoration(
-                                                color: Colors.blue.withOpacity(0.2),
-                                                borderRadius: BorderRadius.circular(20),
-                                                border: Border.all(color: Colors.blue, width: 1),
-                                              ),
-                                              child: Text(
-                                                objectType,
-                                                style: const TextStyle(
-                                                  fontWeight: FontWeight.bold,
-                                                  color: Colors.blue,
+                                  child: InkWell(
+                                    onTap: imagePath != null && bbox != null && bbox.length == 4
+                                        ? () => _showDetectionImage(context, imagePath, bbox, objectType, confidence)
+                                        : null,
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(12.0),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.blue.withOpacity(0.2),
+                                                  borderRadius: BorderRadius.circular(20),
+                                                  border: Border.all(color: Colors.blue, width: 1),
+                                                ),
+                                                child: Text(
+                                                  objectType,
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.bold,
+                                                    color: Colors.blue,
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                            const Spacer(),
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                              decoration: BoxDecoration(
-                                                color: Colors.green.withOpacity(0.2),
-                                                borderRadius: BorderRadius.circular(20),
-                                                border: Border.all(color: Colors.green, width: 1),
-                                              ),
-                                              child: Text(
-                                                '${(confidence * 100).toStringAsFixed(0)}%',
-                                                style: const TextStyle(
-                                                  fontWeight: FontWeight.bold,
-                                                  color: Colors.green,
+                                              const Spacer(),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.green.withOpacity(0.2),
+                                                  borderRadius: BorderRadius.circular(20),
+                                                  border: Border.all(color: Colors.green, width: 1),
+                                                ),
+                                                child: Text(
+                                                  '${(confidence * 100).toStringAsFixed(0)}%',
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.bold,
+                                                    color: Colors.green,
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                          ],
-                                        ),
-                                        if (lat != null && lon != null) ...[
-                                          const SizedBox(height: 8),
-                                          Text(
-                                            '${l10n?.gps ?? 'GPS'}: ${lat.toStringAsFixed(5)}, ${lon.toStringAsFixed(5)}',
-                                            style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                                            ],
                                           ),
+                                          if (lat != null && lon != null) ...[
+                                            const SizedBox(height: 8),
+                                            Text(
+                                              '${l10n?.gps ?? 'GPS'}: ${lat.toStringAsFixed(5)}, ${lon.toStringAsFixed(5)}',
+                                              style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                                            ),
+                                            if (timestamp != null) ...[
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                '${l10n?.timestamp ?? 'Timestamp'}: ${_formatTimestamp(timestamp)}',
+                                                style: TextStyle(fontSize: 11, color: Colors.grey[500]),
+                                              ),
+                                            ],
+                                          ],
                                         ],
-                                      ],
+                                      ),
                                     ),
                                   ),
                                 );
@@ -479,12 +669,11 @@ class _SessionsPageState extends State<SessionsPage> {
         return;
       }
       
-      // Share both files using share_plus
+      // Share both files using share_plus (without text to avoid creating text file)
       if (context.mounted) {
         await Share.shareXFiles(
           [XFile(geojsonPath), XFile(zipPath)],
           subject: 'Session $sessionId - GeoJSON and Images',
-          text: 'Session data: GeoJSON file and images zip',
         );
       }
     } catch (e, stackTrace) {
@@ -502,4 +691,64 @@ class _SessionsPageState extends State<SessionsPage> {
       }
     }
   }
+}
+
+// Custom painter for drawing bounding box
+class BoundingBoxPainter extends CustomPainter {
+  final double x1, y1, x2, y2;
+  final double imageWidth;
+  final double imageHeight;
+  
+  BoundingBoxPainter({
+    required this.x1,
+    required this.y1,
+    required this.x2,
+    required this.y2,
+    required this.imageWidth,
+    required this.imageHeight,
+  });
+  
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.red
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.0;
+    
+    // Calculate actual image display size (maintaining aspect ratio)
+    // Image is fit to BoxFit.contain, so we need to calculate the actual displayed size
+    final imageAspectRatio = imageWidth / imageHeight;
+    final containerAspectRatio = size.width / size.height;
+    
+    double displayWidth, displayHeight, offsetX, offsetY;
+    
+    if (imageAspectRatio > containerAspectRatio) {
+      // Image is wider than container
+      displayWidth = size.width;
+      displayHeight = size.width / imageAspectRatio;
+      offsetX = 0;
+      offsetY = (size.height - displayHeight) / 2;
+    } else {
+      // Image is taller than container
+      displayHeight = size.height;
+      displayWidth = size.height * imageAspectRatio;
+      offsetX = (size.width - displayWidth) / 2;
+      offsetY = 0;
+    }
+    
+    // Convert normalized coordinates to pixel coordinates in the displayed image
+    final left = offsetX + (x1 * displayWidth);
+    final top = offsetY + (y1 * displayHeight);
+    final right = offsetX + (x2 * displayWidth);
+    final bottom = offsetY + (y2 * displayHeight);
+    
+    // Draw rectangle
+    canvas.drawRect(
+      Rect.fromLTRB(left, top, right, bottom),
+      paint,
+    );
+  }
+  
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

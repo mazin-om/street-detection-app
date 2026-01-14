@@ -243,6 +243,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessions => 'Sessions';
 
   @override
+  String get sessionsDescription =>
+      'View all detection sessions and their data';
+
+  @override
   String get clearAllSessions => 'Clear All Sessions';
 
   @override
@@ -335,4 +339,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gps => 'GPS:';
+
+  @override
+  String get timestamp => 'Timestamp';
 }

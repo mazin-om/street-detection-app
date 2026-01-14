@@ -306,6 +306,10 @@
   "@sessions": {
     "description": "Sessions page title"
   },
+  "sessionsDescription": "View all detection sessions and their data",
+  "@sessionsDescription": {
+    "description": "Description for sessions card"
+  },
   "clearAllSessions": "Clear All Sessions",
   "@clearAllSessions": {
     "description": "Clear all sessions dialog title"
@@ -434,5 +438,9 @@
   "gps": "GPS:",
   "@gps": {
     "description": "GPS label"
+  },
+  "timestamp": "Timestamp",
+  "@timestamp": {
+    "description": "Timestamp label"
   }
 }

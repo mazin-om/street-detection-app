@@ -238,7 +238,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get saveOffsetSettings => 'حفظ إعدادات الإزاحة';
 
   @override
-  String get sessions => 'الجلسات';
+  String get sessions => 'الرحلات';
+
+  @override
+  String get sessionsDescription => 'عرض جميع رحلات الكشف وبياناتها';
 
   @override
   String get clearAllSessions => 'مسح جميع الجلسات';
@@ -332,4 +335,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get gps => 'GPS:';
+
+  @override
+  String get timestamp => 'الطابع الزمني';
 }
