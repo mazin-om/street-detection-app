@@ -57,6 +57,7 @@ class StoredDetection {
         'timestamp': timestamp.toIso8601String(),
         'session_id': sessionId,
         'image_path': imagePath, // Path to the image file
+        'ai': true, // Indicates this detection was made using AI
       },
     };
   }
