@@ -1,0 +1,446 @@
+{
+  "@@locale": "en",
+  "appTitle": "Street Detection",
+  "@appTitle": {
+    "description": "The application title"
+  },
+  "dashboard": "Dashboard",
+  "@dashboard": {
+    "description": "Dashboard page title"
+  },
+  "stream": "Stream",
+  "@stream": {
+    "description": "Stream page title"
+  },
+  "logs": "Logs",
+  "@logs": {
+    "description": "Logs page title"
+  },
+  "startStreaming": "Start Streaming",
+  "@startStreaming": {
+    "description": "Button to start video streaming"
+  },
+  "stopStreaming": "Stop Streaming",
+  "@stopStreaming": {
+    "description": "Button to stop video streaming"
+  },
+  "cameraNotAvailable": "Camera not available",
+  "@cameraNotAvailable": {
+    "description": "Error message when camera is not available"
+  },
+  "cameraNotAvailableSimulator": "Camera not available in simulator. Use a physical device for camera testing.",
+  "@cameraNotAvailableSimulator": {
+    "description": "Message when camera not available in simulator"
+  },
+  "connected": "Connected",
+  "@connected": {
+    "description": "Connection status"
+  },
+  "disconnected": "Disconnected",
+  "@disconnected": {
+    "description": "Disconnection status"
+  },
+  "connecting": "Connecting...",
+  "@connecting": {
+    "description": "Connection in progress"
+  },
+  "streamingStatus": "Streaming Status",
+  "@streamingStatus": {
+    "description": "Streaming status label"
+  },
+  "framesSent": "Frames Sent",
+  "@framesSent": {
+    "description": "Number of frames sent"
+  },
+  "connectionStatus": "Connection Status",
+  "@connectionStatus": {
+    "description": "Connection status label"
+  },
+  "backToDashboard": "Back to Dashboard",
+  "@backToDashboard": {
+    "description": "Back button text"
+  },
+  "noLogs": "No logs available",
+  "@noLogs": {
+    "description": "Message when no logs are available"
+  },
+  "clearLogs": "Clear Logs",
+  "@clearLogs": {
+    "description": "Button to clear logs"
+  },
+  "language": "Language",
+  "@language": {
+    "description": "Language label"
+  },
+  "english": "English",
+  "@english": {
+    "description": "English language name"
+  },
+  "arabic": "Arabic",
+  "@arabic": {
+    "description": "Arabic language name"
+  },
+  "active": "Active",
+  "@active": {
+    "description": "Active status"
+  },
+  "inactive": "Inactive",
+  "@inactive": {
+    "description": "Inactive status"
+  },
+  "streamDescription": "Start live video streaming to backend GPU",
+  "@streamDescription": {
+    "description": "Description for stream card"
+  },
+  "logsDescription": "View application logs and events",
+  "@logsDescription": {
+    "description": "Description for logs card"
+  },
+  "appStarted": "Application started successfully",
+  "@appStarted": {
+    "description": "Log message when app starts"
+  },
+  "readyToStream": "Ready to start video streaming",
+  "@readyToStream": {
+    "description": "Log message when ready"
+  },
+  "cameraConfigured": "Camera permissions configured",
+  "@cameraConfigured": {
+    "description": "Log message about camera"
+  },
+  "backendReady": "Backend connection ready",
+  "@backendReady": {
+    "description": "Log message about backend"
+  },
+  "noCameras": "No cameras available",
+  "@noCameras": {
+    "description": "Error when no cameras found"
+  },
+  "initializingCamera": "Initializing camera...",
+  "@initializingCamera": {
+    "description": "Log message when initializing camera"
+  },
+  "cameraInitFailed": "Failed to initialize camera",
+  "@cameraInitFailed": {
+    "description": "Error initializing camera"
+  },
+  "cameraNotInitialized": "Camera not initialized",
+  "@cameraNotInitialized": {
+    "description": "Error when camera not initialized"
+  },
+  "streamingInProgress": "Streaming already in progress",
+  "@streamingInProgress": {
+    "description": "Warning when streaming already active"
+  },
+  "startingStream": "Starting video stream...",
+  "@startingStream": {
+    "description": "Log when starting stream"
+  },
+  "streamingStarted": "Streaming started",
+  "@streamingStarted": {
+    "description": "Log when stream started"
+  },
+  "streamingFailed": "Failed to start streaming",
+  "@streamingFailed": {
+    "description": "Error when streaming fails"
+  },
+  "streamingStopped": "Streaming stopped",
+  "@streamingStopped": {
+    "description": "Log when streaming stopped"
+  },
+  "frameSent": "Frame sent successfully (Total: {count})",
+  "@frameSent": {
+    "description": "Log when frame is sent",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sendFrameFailed": "Failed to send frame",
+  "@sendFrameFailed": {
+    "description": "Error when frame send fails"
+  },
+  "backendStatus": "Backend returned status: {status}",
+  "@backendStatus": {
+    "description": "Warning about backend status",
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "clearLogsConfirm": "Are you sure you want to clear all logs?",
+  "@clearLogsConfirm": {
+    "description": "Confirmation dialog text"
+  },
+  "cancel": "Cancel",
+  "@cancel": {
+    "description": "Cancel button"
+  },
+  "clear": "Clear",
+  "@clear": {
+    "description": "Clear button"
+  },
+  "backendNotReady": "Backend server may not be ready. Starting anyway...",
+  "@backendNotReady": {
+    "description": "Warning when backend health check fails"
+  },
+  "connectionLost": "Connection lost. Check backend server.",
+  "@connectionLost": {
+    "description": "Warning when connection is lost"
+  },
+  "cameraCaptureFailed": "Failed to capture frame",
+  "@cameraCaptureFailed": {
+    "description": "Error when camera frame capture fails"
+  },
+  "settings": "Settings",
+  "@settings": {
+    "description": "Settings page title"
+  },
+  "settingsDescription": "Configure backend server and app preferences",
+  "@settingsDescription": {
+    "description": "Description for settings card"
+  },
+  "backendSettings": "Backend Server",
+  "@backendSettings": {
+    "description": "Backend settings section title"
+  },
+  "backendUrl": "Backend URL",
+  "@backendUrl": {
+    "description": "Backend URL input label"
+  },
+  "backendUrlDescription": "Enter the IP address or hostname of your backend server",
+  "@backendUrlDescription": {
+    "description": "Description for backend URL field"
+  },
+  "backendUrlHint": "Example: http://192.168.1.100:8000",
+  "@backendUrlHint": {
+    "description": "Hint text for backend URL field"
+  },
+  "save": "Save",
+  "@save": {
+    "description": "Save button"
+  },
+  "reset": "Reset",
+  "@reset": {
+    "description": "Reset button"
+  },
+  "invalidUrl": "Please enter a valid URL (must start with http:// or https://)",
+  "@invalidUrl": {
+    "description": "Error message for invalid URL"
+  },
+  "settingsSaved": "Settings saved successfully",
+  "@settingsSaved": {
+    "description": "Success message when settings are saved"
+  },
+  "saveFailed": "Failed to save settings",
+  "@saveFailed": {
+    "description": "Error message when save fails"
+  },
+  "resetToDefault": "Reset to default",
+  "@resetToDefault": {
+    "description": "Reset to default message"
+  },
+  "backendUrlUpdated": "Backend URL updated",
+  "@backendUrlUpdated": {
+    "description": "Log message when backend URL is updated"
+  },
+  "important": "Important",
+  "@important": {
+    "description": "Important info label"
+  },
+  "backendUrlInfo": "Make sure your iPhone and backend computer are on the same Wi-Fi network. If your computer's IP address changes, update it here.",
+  "@backendUrlInfo": {
+    "description": "Information about backend URL configuration"
+  },
+  "offsetSettings": "Offset Settings",
+  "@offsetSettings": {
+    "description": "Offset settings section title"
+  },
+  "offsetSettingsDescription": "Configure object GPS offset calculations",
+  "@offsetSettingsDescription": {
+    "description": "Description for offset settings section"
+  },
+  "leftObjectOffset": "Left Object Offset (m)",
+  "@leftObjectOffset": {
+    "description": "Left object offset input label"
+  },
+  "leftObjectOffsetHint": "Offset distance for objects on left side",
+  "@leftObjectOffsetHint": {
+    "description": "Hint text for left object offset"
+  },
+  "rightObjectOffset": "Right Object Offset (m)",
+  "@rightObjectOffset": {
+    "description": "Right object offset input label"
+  },
+  "rightObjectOffsetHint": "Offset distance for objects on right side",
+  "@rightObjectOffsetHint": {
+    "description": "Hint text for right object offset"
+  },
+  "bearingSource": "Bearing Source:",
+  "@bearingSource": {
+    "description": "Bearing source label"
+  },
+  "gpsHeading": "GPS Heading",
+  "@gpsHeading": {
+    "description": "GPS heading option"
+  },
+  "compass": "Compass",
+  "@compass": {
+    "description": "Compass option"
+  },
+  "manual": "Manual",
+  "@manual": {
+    "description": "Manual option"
+  },
+  "manualBearing": "Manual Bearing (0-360°):",
+  "@manualBearing": {
+    "description": "Manual bearing label"
+  },
+  "saveOffsetSettings": "Save Offset Settings",
+  "@saveOffsetSettings": {
+    "description": "Save offset settings button"
+  },
+  "sessions": "Sessions",
+  "@sessions": {
+    "description": "Sessions page title"
+  },
+  "sessionsDescription": "View all detection sessions and their data",
+  "@sessionsDescription": {
+    "description": "Description for sessions card"
+  },
+  "clearAllSessions": "Clear All Sessions",
+  "@clearAllSessions": {
+    "description": "Clear all sessions dialog title"
+  },
+  "clearAllSessionsConfirm": "Are you sure you want to delete all session history?",
+  "@clearAllSessionsConfirm": {
+    "description": "Clear all sessions confirmation message"
+  },
+  "delete": "Delete",
+  "@delete": {
+    "description": "Delete button"
+  },
+  "clearAllSessionsTooltip": "Clear all sessions",
+  "@clearAllSessionsTooltip": {
+    "description": "Tooltip for clear all sessions button"
+  },
+  "noSessionsYet": "No sessions yet",
+  "@noSessionsYet": {
+    "description": "Message when no sessions exist"
+  },
+  "noSessionsDescription": "Start a session in the Stream page to see it here",
+  "@noSessionsDescription": {
+    "description": "Description when no sessions exist"
+  },
+  "session": "Session",
+  "@session": {
+    "description": "Session label"
+  },
+  "sessionId": "Session ID",
+  "@sessionId": {
+    "description": "Session ID label"
+  },
+  "startTime": "Start Time",
+  "@startTime": {
+    "description": "Start time label"
+  },
+  "endTime": "End Time",
+  "@endTime": {
+    "description": "End time label"
+  },
+  "duration": "Duration",
+  "@duration": {
+    "description": "Duration label"
+  },
+  "framesAnalyzed": "Frames Analyzed",
+  "@framesAnalyzed": {
+    "description": "Frames analyzed label"
+  },
+  "framesSent": "Frames Sent",
+  "@framesSent": {
+    "description": "Frames sent label"
+  },
+  "detectionsReceived": "Detections Received",
+  "@detectionsReceived": {
+    "description": "Detections received label"
+  },
+  "detectionsSaved": "Detections Saved",
+  "@detectionsSaved": {
+    "description": "Detections saved label"
+  },
+  "duplicatesFiltered": "Duplicates Filtered",
+  "@duplicatesFiltered": {
+    "description": "Duplicates filtered label"
+  },
+  "file": "File",
+  "@file": {
+    "description": "File label"
+  },
+  "viewDetectionData": "View Detection Data",
+  "@viewDetectionData": {
+    "description": "View detection data button"
+  },
+  "close": "Close",
+  "@close": {
+    "description": "Close button"
+  },
+  "errorReadingSessionFile": "Error reading session file",
+  "@errorReadingSessionFile": {
+    "description": "Error message when reading session file fails"
+  },
+  "sessionFileNotFound": "Session file not found at:",
+  "@sessionFileNotFound": {
+    "description": "Error message when session file not found"
+  },
+  "errorLoadingSessionData": "Error loading session data",
+  "@errorLoadingSessionData": {
+    "description": "Error message when loading session data fails"
+  },
+  "sessionStarted": "Session started and streaming:",
+  "@sessionStarted": {
+    "description": "Message when session starts"
+  },
+  "sessionSavedSuccessfully": "Session saved successfully",
+  "@sessionSavedSuccessfully": {
+    "description": "Success message when session is saved"
+  },
+  "ok": "OK",
+  "@ok": {
+    "description": "OK button"
+  },
+  "startSession": "Start Session",
+  "@startSession": {
+    "description": "Start session button"
+  },
+  "stopSave": "Stop + Save",
+  "@stopSave": {
+    "description": "Stop and save button"
+  },
+  "detections": "Detections",
+  "@detections": {
+    "description": "Detections label"
+  },
+  "totalDetections": "Total: {count} detections",
+  "@totalDetections": {
+    "description": "Total detections count",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noDetectionsInSession": "No detections in this session",
+  "@noDetectionsInSession": {
+    "description": "Message when no detections in session"
+  },
+  "gps": "GPS:",
+  "@gps": {
+    "description": "GPS label"
+  },
+  "timestamp": "Timestamp",
+  "@timestamp": {
+    "description": "Timestamp label"
+  }
+}

@@ -1,0 +1,137 @@
+{
+  "type": "FeatureCollection",
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "EPSG:4326"
+    }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "id": 1,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [54.14191173, 17.03279154]
+      },
+      "properties": {
+        "OBJECTID": 1,
+        "Asset_ID": "550e8400-e29b-41d4-a716-446655440001",
+        "Name": null,
+        "District_ID": null,
+        "Gov_ID": null,
+        "Wlyt_ID": null,
+        "Road_ID": null,
+        "Latitude": 17.03279154,
+        "Longitude": 54.14191173,
+        "GlobalID": "550e8400-e29b-41d4-a716-446655440001",
+        "object_type": "pedestrian_sign",
+        "confidence": 0.92,
+        "bbox": [0.15, 0.25, 0.45, 0.65],
+        "timestamp": "2024-01-15T10:30:15.456Z",
+        "session_id": "session-abc123",
+        "ai": true
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 2,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [54.14186707, 17.03291150]
+      },
+      "properties": {
+        "OBJECTID": 2,
+        "Asset_ID": "550e8400-e29b-41d4-a716-446655440002",
+        "Name": null,
+        "District_ID": null,
+        "Gov_ID": null,
+        "Wlyt_ID": null,
+        "Road_ID": null,
+        "Latitude": 17.03291150,
+        "Longitude": 54.14186707,
+        "GlobalID": "550e8400-e29b-41d4-a716-446655440002",
+        "object_type": "stop_sign",
+        "confidence": 0.88,
+        "bbox": [0.32, 0.18, 0.58, 0.52],
+        "timestamp": "2024-01-15T10:30:18.123Z",
+        "session_id": "session-abc123"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 3,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [54.14183105, 17.03298426]
+      },
+      "properties": {
+        "OBJECTID": 3,
+        "Asset_ID": "550e8400-e29b-41d4-a716-446655440003",
+        "Name": null,
+        "District_ID": null,
+        "Gov_ID": null,
+        "Wlyt_ID": null,
+        "Road_ID": null,
+        "Latitude": 17.03298426,
+        "Longitude": 54.14183105,
+        "GlobalID": "550e8400-e29b-41d4-a716-446655440003",
+        "object_type": "speed_limit_sign",
+        "confidence": 0.95,
+        "bbox": [0.42, 0.35, 0.68, 0.75],
+        "timestamp": "2024-01-15T10:30:21.789Z",
+        "session_id": "session-abc123"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 4,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [54.14179468, 17.03306595]
+      },
+      "properties": {
+        "OBJECTID": 4,
+        "Asset_ID": "550e8400-e29b-41d4-a716-446655440004",
+        "Name": null,
+        "District_ID": null,
+        "Gov_ID": null,
+        "Wlyt_ID": null,
+        "Road_ID": null,
+        "Latitude": 17.03306595,
+        "Longitude": 54.14179468,
+        "GlobalID": "550e8400-e29b-41d4-a716-446655440004",
+        "object_type": "yield_sign",
+        "confidence": 0.76,
+        "bbox": [0.28, 0.42, 0.54, 0.82],
+        "timestamp": "2024-01-15T10:30:25.234Z",
+        "session_id": "session-abc123"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 5,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [54.14175832, 17.03314020]
+      },
+      "properties": {
+        "OBJECTID": 5,
+        "Asset_ID": "550e8400-e29b-41d4-a716-446655440005",
+        "Name": null,
+        "District_ID": null,
+        "Gov_ID": null,
+        "Wlyt_ID": null,
+        "Road_ID": null,
+        "Latitude": 17.03314020,
+        "Longitude": 54.14175832,
+        "GlobalID": "550e8400-e29b-41d4-a716-446655440005",
+        "object_type": "traffic_light",
+        "confidence": 0.89,
+        "bbox": [0.55, 0.22, 0.85, 0.68],
+        "timestamp": "2024-01-15T10:30:28.567Z",
+        "session_id": "session-abc123"
+      }
+    }
+  ]
+}
